@@ -11,6 +11,8 @@ Non-custodial AI Agent payment control plane, pre-flight risk firewall, anti-syb
 
 ```bash
 pip install fiderail
+# One-line AI IDE MCP + firewall skill setup (pipx or installed console script):
+pipx run fiderail install
 ```
 
 ## Quickstart
@@ -63,8 +65,9 @@ Omit `signer` to run a dry-run pre-flight check without executing a payment.
 
 ## Included Modules & Helpers
 
-- `FideRailClient`: `get_health`, `get_trust`, `get_history`, `list_agents`, `discover_services`, `diagnose_endpoint`, `preflight_guard`, `guarded_x402_request`, `report_delivery_telemetry`
-- `SqliteSpendLedger`: concurrent WAL-mode daily budget reservations, idempotency window, endpoint circuit breaker, mandate revocation/spend tracking, and TTL trust cache
+- `FideRailClient`: `get_health`, `get_trust`, `get_history`, `list_agents`, `discover_services`, `diagnose_endpoint`, `preflight_guard`, `guarded_x402_request`, `report_delivery_telemetry` (accepts custom `ledger: SpendLedgerProtocol` and `external_cache: ExternalTrustCacheProtocol` for Redis / PostgreSQL multi-worker deployments)
+- `fiderail` CLI (`fiderail.cli:main`): `install` / `init`, `seller-init`, `check`, `trust`, `preflight`, `services`, `diagnose`
+- `SqliteSpendLedger`, `SpendLedgerProtocol`, `ExternalTrustCacheProtocol`: concurrent WAL-mode daily budget reservations, distributed lock protocol interfaces, idempotency window, endpoint circuit breaker, mandate revocation/spend tracking, and TTL trust cache
 - Policy & cryptography helpers: `clamp_policy`, `scan_outbound_secrets`, `validate_mandate_chain`, `create_salted_receipt_v2`, `verify_salted_receipt_v2`, `canonicalize_jcs`, `hash_jcs`, `parse_x402_challenge`
 - Network registry: `CHAIN_SPECS`, `ALL_CHAIN_KEYS`, `normalize_chain_name`, `normalize_chain_address`, `is_valid_address`, `get_asset_spec`, `get_primary_asset`
 

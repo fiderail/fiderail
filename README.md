@@ -1,6 +1,6 @@
 # FideRail — Local-First Non-Custodial Payment Control Plane & Reliability Infrastructure for AI Agents
 
-> **Release**: `v2.4.2` | **License**: [`Apache-2.0`](./LICENSE) · [`NOTICE`](./NOTICE) · [`TRADEMARK.md`](./TRADEMARK.md)  
+> **Release**: `v2.4.3` | **License**: [`Apache-2.0`](./LICENSE) · [`NOTICE`](./NOTICE) · [`TRADEMARK.md`](./TRADEMARK.md)  
 > **Live Portal & Grader**: [https://fiderail.com](https://fiderail.com)  
 > **REST API & Streamable HTTP MCP**: [https://api.fiderail.com](https://api.fiderail.com)  
 > **Source Repositories**: **GitHub (Primary)** [https://github.com/fiderail/fiderail](https://github.com/fiderail/fiderail) · **GitLab (Mirror)** [https://gitlab.com/fiderail/fiderail](https://gitlab.com/fiderail/fiderail)  
@@ -16,7 +16,7 @@ FideRail is a **permissionless, technically neutral reliability layer**: it focu
 ## Open-Core Model & Constitutional Boundaries
 
 FideRail enforces a clean **Open-Core split**:
-- **Open-Source Edge Layer (`Apache-2.0`)**: Deterministic client execution guardrails, protocol specs, SDKs (`@fiderail/spec`, `@fiderail/zk-types`, `@fiderail/core`, `@fiderail/guard`, `@fiderail/seller`, `@fiderail/mcp`, and Python `fiderail`), and offline cryptographic verifiers are 100% open-source. Any individual, enterprise, or AI agent can integrate and modify them with zero licensing friction.
+- **Open-Source Edge Layer (`Apache-2.0`)**: Deterministic client execution guardrails, protocol specs, SDKs & CLI (`@fiderail/spec`, `@fiderail/zk-types`, `@fiderail/core`, `@fiderail/guard`, `@fiderail/seller`, `@fiderail/mcp`, `@fiderail/cli`, and Python `fiderail`), and offline cryptographic verifiers are 100% open-source. Any individual, enterprise, or AI agent can integrate and modify them with zero licensing friction.
 - **Proprietary Cloud Intelligence Plane (`api.fiderail.com`)**: The 4-chain indexer, endpoint grader, and anti-sybil risk engine run closed-source in FideRail Cloud so adversarial agents cannot use white-box scoring weights to game the trust graph, while every published snapshot remains cryptographically committed via Ed25519-signed Merkle `stateRoot` proofs (`/.well-known/fiderail-keys.json`).
 
 Six fixed boundaries are enforced in [`spec/fiderail.manifest.json`](./spec/fiderail.manifest.json) and [`docs/01-scope-and-boundaries.md`](./docs/01-scope-and-boundaries.md):
@@ -30,10 +30,11 @@ Six fixed boundaries are enforced in [`spec/fiderail.manifest.json`](./spec/fide
 
 ---
 
-## Capabilities in `v2.4.2`
+## Capabilities in `v2.4.3`
 
-- **Local-First Edge Guardrails & Attenuated Delegation (`packages/guard`, `packages/core`, `sdks/python`, `apps/mcp`)**:
-  - Concurrent SQLite WAL atomic budget holds (`BEGIN IMMEDIATE` two-phase reservations), immutable `clampPolicy` host guardrails, 60s idempotency, HTTP 5xx circuit breakers, transient disconnect proof recovery, and Quote-to-Pay cryptographic digest binding (`computeQuoteDigest`).
+- **Local-First Edge Guardrails & Attenuated Delegation (`packages/guard`, `packages/core`, `sdks/python`, `apps/mcp`, `apps/cli`)**:
+  - One-line dual-ecosystem setup & diagnostics CLI (`npx -y @fiderail/cli install` and `pipx run fiderail install`) configuring Claude Code, Cursor, Windsurf, Codex, and OpenClaw MCP + `SKILL.md` with automatic backups, non-custodial `seller-init`, and live `check` / `trust` / `preflight` / `services` / `diagnose` commands.
+  - Concurrent SQLite WAL atomic budget holds (`BEGIN IMMEDIATE` two-phase reservations) plus async `SpendLedger` / `ExternalTrustCache` interfaces (and Python `SpendLedgerProtocol` / `ExternalTrustCacheProtocol`) for distributed Redis Lua / PostgreSQL locks, immutable `clampPolicy` host guardrails, 60s idempotency, HTTP 5xx circuit breakers, transient disconnect proof recovery, and Quote-to-Pay cryptographic digest binding (`computeQuoteDigest`).
   - Offline Ed25519 Attenuated Capability Mandates (`SPECIFIED` / `BOUNDED`, hierarchical monotonic narrowing, lifecycle revocation, auto-revoke on task completion), accidental-leakage plaintext secret/PII scrubbing (`scanOutboundSecrets`), salted `fiderail-sar-v2` L2 delivery receipts, and dual-mode MCP (`stdio` + Streamable HTTP `POST /mcp` supporting `2025-06-18` / `2025-03-26` / `2024-11-05`).
   - Runtime-agnostic pure core (`@fiderail/spec`, `@fiderail/zk-types`, `@fiderail/core` — zero Node deps), `RemoteTrustClient` with TTL cache and outage fallback (`fail-closed` / `fail-open-micro`), protocol adapters (`x402`, `mcp-pay`, `a2a`, `session-key`), and seller `x402#2299` `onBeforeSettle` hook (`@fiderail/seller`).
 - **Cryptographic Verifiability & Cloud Anti-Sybil Trust Radar (`api.fiderail.com`)**:
@@ -45,7 +46,22 @@ Six fixed boundaries are enforced in [`spec/fiderail.manifest.json`](./spec/fide
 
 ## Quickstart
 
-Requires **Node.js `>= 22.13.0`** (and **Python `>= 3.9`** for the Python SDK).
+Requires **Node.js `>= 22.13.0`** (and **Python `>= 3.9`** for the Python SDK & CLI).
+
+### One-Line AI IDE & Agent CLI Setup (Zero Custody)
+
+```bash
+# Auto-detect Claude Code, Cursor, Windsurf, Codex & OpenClaw -> install Remote MCP + SKILL.md
+npx -y @fiderail/cli install
+# Or via Python (zero dependencies):
+pipx run fiderail install
+
+# Verify live connectivity & remote MCP endpoint health
+npx -y @fiderail/cli check
+npx -y @fiderail/mcp --check
+```
+
+Use `--target all --mode stdio` for local SQLite WAL host-clamped MCP, `--dry-run --json` to preview edits, or `seller-init` to scaffold non-custodial `x402#2299` buyer screening.
 
 ### SDK Quick-Install (Local Edge Guard + FideRail Cloud)
 
@@ -53,15 +69,15 @@ Requires **Node.js `>= 22.13.0`** (and **Python `>= 3.9`** for the Python SDK).
 # TypeScript / Node.js Local Edge Guard SDK (re-exports @fiderail/core primitives)
 npm install @fiderail/guard
 
-# Zero-Dependency Python SDK (>= 3.9)
+# Zero-Dependency Python SDK & CLI (>= 3.9)
 pip install fiderail
 ```
 
-**Public Package Registries**: npm ([`@fiderail/guard`](https://www.npmjs.com/package/@fiderail/guard) · [`@fiderail/mcp`](https://www.npmjs.com/package/@fiderail/mcp) · [`@fiderail/seller`](https://www.npmjs.com/package/@fiderail/seller) · [`@fiderail/core`](https://www.npmjs.com/package/@fiderail/core) · [`@fiderail/spec`](https://www.npmjs.com/package/@fiderail/spec) · [`@fiderail/zk-types`](https://www.npmjs.com/package/@fiderail/zk-types)) · PyPI ([`fiderail`](https://pypi.org/project/fiderail/))
+**Public Package Registries**: npm ([`@fiderail/cli`](https://www.npmjs.com/package/@fiderail/cli) · [`@fiderail/guard`](https://www.npmjs.com/package/@fiderail/guard) · [`@fiderail/mcp`](https://www.npmjs.com/package/@fiderail/mcp) · [`@fiderail/seller`](https://www.npmjs.com/package/@fiderail/seller) · [`@fiderail/core`](https://www.npmjs.com/package/@fiderail/core) · [`@fiderail/spec`](https://www.npmjs.com/package/@fiderail/spec) · [`@fiderail/zk-types`](https://www.npmjs.com/package/@fiderail/zk-types)) · PyPI ([`fiderail`](https://pypi.org/project/fiderail/))
 
 ### Access, Licensing & Pricing Contract
 
-1. **Apache-2.0 Edge SDK & Protocol (`$0 Forever`)**: `@fiderail/spec`, `@fiderail/zk-types`, `@fiderail/core`, `@fiderail/guard`, `@fiderail/seller`, `@fiderail/mcp`, and Python `fiderail` are licensed under **Apache-2.0**. Any individual, enterprise, or AI agent can integrate, modify, and deploy them inside commercial or open-source projects without restrictions. Trademark impersonation, rebranded resale of modified FideRail forks as official FideRail products, and removing [`NOTICE`](./NOTICE)/attribution are prohibited ([`TRADEMARK.md`](./TRADEMARK.md)).
+1. **Apache-2.0 Edge SDK & Protocol (`$0 Forever`)**: `@fiderail/spec`, `@fiderail/zk-types`, `@fiderail/core`, `@fiderail/guard`, `@fiderail/seller`, `@fiderail/mcp`, `@fiderail/cli`, and Python `fiderail` are licensed under **Apache-2.0**. Any individual, enterprise, or AI agent can integrate, modify, and deploy them inside commercial or open-source projects without restrictions. Trademark impersonation, rebranded resale of modified FideRail forks as official FideRail products, and removing [`NOTICE`](./NOTICE)/attribution are prohibited ([`TRADEMARK.md`](./TRADEMARK.md)).
 2. **FideRail Cloud Free Tier (`Technical Rate Limits`)**: `https://api.fiderail.com` provides a permanent limited free tier governed strictly by technical per-IP rate limits (`120 req/min` general API & `/mcp`, `6 req/min` grader, `10 req/min` telemetry) with zero account registration and zero entity or KYC discrimination (best-effort availability, no SLA).
 3. **Automated Paid Capacity & Anti-Resale Terms**: Usage beyond free-tier quotas transitions automatically to paid settlement via HTTP `402` (`$0.001 USDC / call` on `GET /v1/trust/{chain}/{address}` when enabled) or prepaid high-throughput access (`founder@fiderail.com`) — zero custody and zero percentage take rate on agent payments. Integrating cloud responses into your own commercial applications is permitted; reselling, mirroring, or bulk-scraping FideRail Cloud data as a standalone or competing feed is prohibited.
 
@@ -153,7 +169,7 @@ verdict = client.preflight_guard(chain="base", counterparty="0x7284d41b5b852f2bd
 | `POST /v1/telemetry/delivery` | L2 post-payment delivery telemetry (`fiderail-sar-v2` required, deduplicated, unverified negative claims quarantined) |
 | `POST /mcp` | Remote Streamable HTTP MCP (JSON-RPC 2.0) endpoint exposing the 5 stateless FideRail tools (`2025-06-18` / `2025-03-26` / `2024-11-05`) |
 | `GET /.well-known/fiderail-keys.json` | Public Ed25519 verification keys (`keyId` + SPKI PEM) for independently verifying Merkle `stateRoot` signatures |
-| `GET /.well-known/fiderail-manifest.json` | Machine-readable Single Source of Truth (SSOT) manifest for FideRail `v2.4.2` |
+| `GET /.well-known/fiderail-manifest.json` | Machine-readable Single Source of Truth (SSOT) manifest for FideRail `v2.4.3` |
 | `GET /reports/1m-audit` | Published stratified 1M+ On-Chain Agent Payments Audit Report (HTML & raw Markdown `/reports/1m-audit.md`) |
 
 ---

@@ -1,6 +1,6 @@
 # FideRail Trademark, Attribution & Cloud API Usage Policy
 
-> **Authoritative Release**: `v2.4.2` · **License**: [`Apache-2.0`](./LICENSE) · **Attribution**: [`NOTICE`](./NOTICE)
+> **Authoritative Release**: `v2.4.3` · **License**: [`Apache-2.0`](./LICENSE) · **Attribution**: [`NOTICE`](./NOTICE)
 
 FideRail's public edge SDKs, protocol specification, cryptographic verification primitives, and MCP adapters are licensed under **Apache-2.0** so any individual, enterprise, or autonomous AI agent can integrate, modify, and deploy them in commercial or non-commercial projects with zero licensing friction.
 
@@ -12,7 +12,7 @@ This document clarifies trademark boundaries (Apache-2.0 Section 6) and acceptab
 
 You are freely permitted, without prior approval or fee, to:
 
-1. **Unrestricted SDK Integration & Modification**: Embed, fork, or modify any Apache-2.0 package (`@fiderail/spec`, `@fiderail/zk-types`, `@fiderail/core`, `@fiderail/guard`, `@fiderail/seller`, `@fiderail/mcp`, and Python `fiderail`) inside your own proprietary or open-source AI agents, wallets, APIs, and commercial products.
+1. **Unrestricted SDK Integration & Modification**: Embed, fork, or modify any Apache-2.0 package (`@fiderail/spec`, `@fiderail/zk-types`, `@fiderail/core`, `@fiderail/guard`, `@fiderail/seller`, `@fiderail/mcp`, `@fiderail/cli`, and Python `fiderail`) inside your own proprietary or open-source AI agents, wallets, APIs, and commercial products.
 2. **Truthful Origin Attribution**: State accurately that your product *"integrates FideRail"*, *"uses FideRail Guardrails"*, or *"is powered by FideRail Cloud"* when connecting to official FideRail software or endpoints, provided you do not imply endorsement or official partnership.
 3. **Cloud Integration Within Published Terms**: Query `https://api.fiderail.com` from your commercial or personal applications within published technical rate limits (free tier) or via automated paid capacity (HTTP 402 / prepaid high-QPS access).
 

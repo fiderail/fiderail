@@ -9,7 +9,7 @@ import sqlite3
 import threading
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional, Set
+from typing import Any, Dict, Optional, Protocol, Set, runtime_checkable
 
 from .spec import normalize_chain_address, normalize_chain_name
 
@@ -27,6 +27,58 @@ def _trust_cache_key(chain: str, address: str) -> str:
     if norm_chain:
         return f"{norm_chain}:{normalize_chain_address(norm_chain, address)}"
     return f"{str(chain).strip().lower()}:{str(address).strip()}"
+
+
+@runtime_checkable
+class ExternalTrustCacheProtocol(Protocol):
+    """Protocol for pluggable shared/distributed trust-profile caches (e.g. Redis)."""
+
+    def get_cached_trust(self, chain: str, address: str) -> Optional[Dict[str, Any]]: ...
+
+    def set_cached_trust(
+        self, chain: str, address: str, profile: Dict[str, Any], ttl_ms: int = 30000
+    ) -> None: ...
+
+
+@runtime_checkable
+class SpendLedgerProtocol(Protocol):
+    """Protocol for custom or distributed (Redis Lua / PostgreSQL FOR UPDATE) spend ledgers."""
+
+    def get_spent_today_usdc(self) -> float: ...
+
+    def get_effective_spent_today_usdc(self) -> float: ...
+
+    def reserve_budget(self, amount_usdc: float, max_daily_usdc: float) -> Dict[str, Any]: ...
+
+    def commit_reservation(self, reservation_id: str) -> float: ...
+
+    def release_reservation(self, reservation_id: Optional[str]) -> bool: ...
+
+    def check_idempotency(self, fingerprint: str, window_ms: int = 60000) -> Dict[str, Any]: ...
+
+    def record_payment_fingerprint(self, fingerprint: str) -> None: ...
+
+    def check_circuit_breaker(self, endpoint_key: str) -> Dict[str, Any]: ...
+
+    def record_endpoint_failure(
+        self,
+        endpoint_key: str,
+        status: Optional[int] = None,
+        max_consecutive_failures: int = 3,
+        cooldown_ms: int = 600000,
+    ) -> Dict[str, Any]: ...
+
+    def record_endpoint_success(self, endpoint_key: str) -> None: ...
+
+    def get_mandate_spent_usd(self, mandate_id: str) -> float: ...
+
+    def record_mandate_spend(self, mandate_id: str, amount_usd: float) -> float: ...
+
+    def revoke_mandate(self, mandate_id: str, reason: str = "REVOKED") -> None: ...
+
+    def get_revoked_mandate_ids(self) -> Set[str]: ...
+
+    def close(self) -> None: ...
 
 
 class SqliteSpendLedger:

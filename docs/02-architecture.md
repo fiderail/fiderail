@@ -2,7 +2,7 @@
 
 > **SSOT Status**: Authoritative Specification  
 > **Machine Source**: [`spec/fiderail.manifest.json`](../spec/fiderail.manifest.json) (`schemaVersion: 1.0.0`)  
-> **Release**: `v2.4.2`
+> **Release**: `v2.4.3`
 
 ---
 
@@ -73,11 +73,12 @@ Implemented in [`packages/zk-types/src/index.ts`](../packages/zk-types/src/index
 
 ---
 
-## 3. Public Open-Core Package Layout (`v2.4.2`, `Apache-2.0`)
+## 3. Public Open-Core Package Layout (`v2.4.3`, `Apache-2.0`)
 
 - [`spec/fiderail.manifest.json`](../spec/fiderail.manifest.json) & [`packages/spec`](../packages/spec/src/index.ts): Machine-readable SSOT manifest, 4-chain x 2-stablecoin registry, CAIP-2 & address validators (zero Node deps).
 - [`packages/zk-types`](../packages/zk-types/src/index.ts): RFC 8785 JCS, pure SHA-256, `ProofEnvelope`, `fiderail-sar-v2`, and Merkle root / inclusion proof verifier (zero Node deps).
-- [`packages/core`](../packages/core/src/index.ts): Protocol-agnostic control plane kernel (`PaymentIntent`, `validateMandateChain`, `clampPolicy`, outbound secret/PII scrubber, `TrustEngine` interface, `hashTrustProfileLeaf`, and `RemoteTrustClient` with TTL cache and outage degradation; zero Node deps).
-- [`packages/guard`](../packages/guard/src/index.ts) & [`packages/seller`](../packages/seller/src/index.ts): Ed25519 mandate issuer/delegator, concurrent SQLite WAL edge ledger, protocol adapters (`x402`, `mcp-pay`, `a2a`, `session-key`), and seller `x402#2299` `onBeforeSettle` middleware.
+- [`packages/core`](../packages/core/src/index.ts): Protocol-agnostic control plane kernel (`PaymentIntent`, `validateMandateChain`, `clampPolicy`, outbound secret/PII scrubber, `TrustEngine` interface, `hashTrustProfileLeaf`, and `RemoteTrustClient` with sync/async `ExternalTrustCache` & outage degradation; zero Node deps).
+- [`packages/guard`](../packages/guard/src/index.ts) & [`packages/seller`](../packages/seller/src/index.ts): Ed25519 mandate issuer/delegator, concurrent SQLite WAL edge ledger (`SyncSpendLedger`) + async `SpendLedger` interface, protocol adapters (`x402`, `mcp-pay`, `a2a`, `session-key`), and seller `x402#2299` `onBeforeSettle` middleware.
 - [`apps/mcp`](../apps/mcp/src/index.ts): Transport-agnostic MCP JSON-RPC 2.0 dispatcher and local `stdio` CLI (`fiderail-mcp`) combining local SQLite WAL edge budgets with FideRail Cloud intelligence (`https://api.fiderail.com`).
-- [`sdks/python`](../sdks/python/fiderail/__init__.py): Zero-dependency Python `>= 3.9` SDK synchronized with `spec/fiderail.manifest.json`.
+- [`apps/cli`](../apps/cli/src/index.ts): Zero-third-party-dep `@fiderail/cli` (`npx -y @fiderail/cli install`) for one-line AI IDE MCP + `SKILL.md` setup (Claude Code, Cursor, Windsurf, Codex, OpenClaw), non-custodial `seller-init`, and live terminal diagnostics.
+- [`sdks/python`](../sdks/python/fiderail/__init__.py): Zero-dependency Python `>= 3.9` SDK & `fiderail` CLI (`pipx run fiderail install`) synchronized with `spec/fiderail.manifest.json`.

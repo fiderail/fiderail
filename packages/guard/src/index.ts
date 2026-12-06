@@ -29,6 +29,7 @@ import {
   validateMandateChain,
   type AttenuatedMandate,
   type FirewallPolicy,
+  type MaybePromise,
   type PaymentIntent,
   type TrustEngine,
 } from "@fiderail/core";
@@ -61,6 +62,7 @@ export {
   type ExternalTrustCache,
   type FirewallDecision,
   type FirewallPolicy,
+  type MaybePromise,
   type PaymentIntent,
   type PreflightGuardResult,
   type RemoteOutagePolicy,
@@ -82,7 +84,7 @@ function getUtcDayKey(nowDate = new Date()): string {
   return nowDate.toISOString().slice(0, 10);
 }
 
-export interface SpendLedger {
+export interface SyncSpendLedger {
   getSpentTodayUsdc(nowDate?: Date): number;
   getPendingReservedTodayUsdc(nowDate?: Date, nowMs?: number): number;
   getEffectiveSpentTodayUsdc(nowDate?: Date): number;
@@ -127,12 +129,57 @@ export interface SpendLedger {
   close?(): void;
 }
 
+export interface SpendLedger {
+  getSpentTodayUsdc(nowDate?: Date): MaybePromise<number>;
+  getPendingReservedTodayUsdc(nowDate?: Date, nowMs?: number): MaybePromise<number>;
+  getEffectiveSpentTodayUsdc(nowDate?: Date): MaybePromise<number>;
+  getTxCountToday(nowDate?: Date): MaybePromise<number>;
+  recordSpend(amountUsdc: number, nowDate?: Date): MaybePromise<number>;
+  reserveBudget(
+    amountUsdc: number,
+    maxDailyUsdc: number,
+    nowDate?: Date
+  ): MaybePromise<{ ok: boolean; reservationId: string | null; effectiveSpentUsdc: number }>;
+  commitReservation(reservationId: string, nowDate?: Date): MaybePromise<number>;
+  releaseReservation(reservationId: string | null): MaybePromise<boolean>;
+  recordRecoverableProof(
+    fingerprint: string,
+    opts: { proofValue: string; quoteDigest: string; ttlMs?: number; nowMs?: number }
+  ): MaybePromise<void>;
+  getRecoverableProof(
+    fingerprint: string,
+    nowMs?: number
+  ): MaybePromise<{ proofValue: string; quoteDigest: string; expiresAtMs: number } | null>;
+  clearRecoverableProof(fingerprint: string): MaybePromise<void>;
+  checkIdempotency(
+    fingerprint: string,
+    windowMs?: number,
+    nowMs?: number
+  ): MaybePromise<{ isDuplicate: boolean; secondsSinceLast: number | null }>;
+  recordPaymentFingerprint(fingerprint: string, nowMs?: number): MaybePromise<void>;
+  checkCircuitBreaker(
+    endpointKey: string,
+    nowMs?: number
+  ): MaybePromise<{ open: boolean; retryAfterSec: number; consecutiveFailures: number; lastStatus: number | null }>;
+  recordEndpointFailure(
+    endpointKey: string,
+    opts?: { status?: number | null; maxConsecutiveFailures?: number; cooldownMs?: number; nowMs?: number }
+  ): MaybePromise<{ opened: boolean; consecutiveFailures: number; retryAfterSec: number }>;
+  recordEndpointSuccess(endpointKey: string): MaybePromise<void>;
+  getMandateSpentUsd?(mandateId: string): MaybePromise<number>;
+  recordMandateSpend?(mandateId: string, amountUsd: number): MaybePromise<number>;
+  revokeMandate?(mandateId: string, reason?: string): MaybePromise<void>;
+  isMandateRevoked?(mandateId: string): MaybePromise<boolean>;
+  getRevokedMandateIds?(): MaybePromise<Set<string>>;
+  close?(): MaybePromise<void>;
+}
+
 /**
  * Local UTC-day spend, two-phase atomic reservation, idempotency, recoverable proof cache,
  * and HTTP 5xx circuit-breaker ledger. Keys and funds stay 100% local.
  * Automatically upgrades to concurrent-safe SQLite WAL when `ledgerPath` ends with `.db` / `.sqlite` / `.sqlite3`.
  */
-export function createSpendLedger(ledgerPath = ":memory:"): SpendLedger {
+export function createSpendLedger(ledgerPath = ":memory:"): SyncSpendLedger {
   if (
     typeof ledgerPath === "string" &&
     /\.(?:db|sqlite|sqlite3)$/i.test(ledgerPath.trim())
@@ -585,7 +632,7 @@ export async function guardedX402Fetch({
         decision: "BLOCK",
         reason: "OUTBOUND_SECRET_DETECTED",
         detectedPatterns: scan.matches,
-        spentTodayUsdc: ledger.getSpentTodayUsdc(),
+        spentTodayUsdc: await ledger.getSpentTodayUsdc(),
       };
     }
   }
@@ -595,7 +642,7 @@ export async function guardedX402Fetch({
   const maxConsecutiveFailures = Math.max(1, Number(effectivePolicy.maxConsecutiveFailures ?? 3));
   const cooldownMs = Math.max(1000, Number(effectivePolicy.circuitBreakerCooldownSec ?? 600) * 1000);
 
-  const breaker = ledger.checkCircuitBreaker(endpointKey);
+  const breaker = await ledger.checkCircuitBreaker(endpointKey);
   if (breaker.open) {
     return {
       paid: false,
@@ -606,7 +653,7 @@ export async function guardedX402Fetch({
       retryAfterSec: breaker.retryAfterSec,
       consecutiveFailures: breaker.consecutiveFailures,
       lastStatus: breaker.lastStatus,
-      spentTodayUsdc: ledger.getSpentTodayUsdc(),
+      spentTodayUsdc: await ledger.getSpentTodayUsdc(),
     };
   }
 
@@ -619,7 +666,7 @@ export async function guardedX402Fetch({
       signal: AbortSignal.timeout(15000),
     });
   } catch (err: any) {
-    const failure = ledger.recordEndpointFailure(endpointKey, {
+    const failure = await ledger.recordEndpointFailure(endpointKey, {
       status: null,
       maxConsecutiveFailures,
       cooldownMs,
@@ -633,12 +680,12 @@ export async function guardedX402Fetch({
       error: err.message,
       consecutiveFailures: failure.consecutiveFailures,
       retryAfterSec: failure.retryAfterSec,
-      spentTodayUsdc: ledger.getSpentTodayUsdc(),
+      spentTodayUsdc: await ledger.getSpentTodayUsdc(),
     };
   }
 
   if (probeRes.status >= 500) {
-    const failure = ledger.recordEndpointFailure(endpointKey, {
+    const failure = await ledger.recordEndpointFailure(endpointKey, {
       status: probeRes.status,
       maxConsecutiveFailures,
       cooldownMs,
@@ -652,12 +699,12 @@ export async function guardedX402Fetch({
       status: probeRes.status,
       consecutiveFailures: failure.consecutiveFailures,
       retryAfterSec: failure.retryAfterSec,
-      spentTodayUsdc: ledger.getSpentTodayUsdc(),
+      spentTodayUsdc: await ledger.getSpentTodayUsdc(),
     };
   }
 
   if (probeRes.status !== 402) {
-    if (probeRes.ok) ledger.recordEndpointSuccess(endpointKey);
+    if (probeRes.ok) await ledger.recordEndpointSuccess(endpointKey);
     const bodyText = await probeRes.text();
     return {
       paid: false,
@@ -666,7 +713,7 @@ export async function guardedX402Fetch({
       decision: "NO_PAYMENT_REQUIRED",
       status: probeRes.status,
       bodyText,
-      spentTodayUsdc: ledger.getSpentTodayUsdc(),
+      spentTodayUsdc: await ledger.getSpentTodayUsdc(),
     };
   }
 
@@ -703,13 +750,13 @@ export async function guardedX402Fetch({
       reason: "DISALLOWED_PAYMENT_ASSET",
       paymentOption: rejectedSample,
       allowedAssets,
-      spentTodayUsdc: ledger.getSpentTodayUsdc(),
+      spentTodayUsdc: await ledger.getSpentTodayUsdc(),
     };
   }
 
   const chosen = permittedOptions.find((o) => o.chain === pref) || permittedOptions[0];
-  const spentTodayUsdc = ledger.getSpentTodayUsdc();
-  const effectiveSpentBeforeUsdc = ledger.getEffectiveSpentTodayUsdc();
+  const spentTodayUsdc = await ledger.getSpentTodayUsdc();
+  const effectiveSpentBeforeUsdc = await ledger.getEffectiveSpentTodayUsdc();
 
   const bodyHash = sha256Hex(serializeBody(body));
   const quoteDigest = computeQuoteDigest({
@@ -732,7 +779,7 @@ export async function guardedX402Fetch({
     amountUsdc: chosen.amountUsdc,
   });
 
-  const dup = ledger.checkIdempotency(fingerprint, idempotencyWindowMs);
+  const dup = await ledger.checkIdempotency(fingerprint, idempotencyWindowMs);
   if (dup.isDuplicate) {
     return {
       paid: false,
@@ -752,12 +799,12 @@ export async function guardedX402Fetch({
     mandateChain && mandateChain.length > 0 ? mandateChain[mandateChain.length - 1] : null;
   const mergedRevoked = new Set<string>(revokedMandateIds || []);
   if (typeof ledger.getRevokedMandateIds === "function") {
-    for (const id of ledger.getRevokedMandateIds()) mergedRevoked.add(id);
+    for (const id of await ledger.getRevokedMandateIds()) mergedRevoked.add(id);
   }
   const effectiveMandateSpent =
     spentUnderMandateUsd ??
     (leafMandate && typeof ledger.getMandateSpentUsd === "function"
-      ? ledger.getMandateSpentUsd(leafMandate.mandateId)
+      ? await ledger.getMandateSpentUsd(leafMandate.mandateId)
       : 0);
 
   if (mandateChain && mandateChain.length > 0) {
@@ -851,7 +898,7 @@ export async function guardedX402Fetch({
   }
 
   const maxDailyCap = guard.policyApplied?.maxDailyUsdc ?? effectivePolicy.maxDailyUsdc ?? 10.0;
-  const reservation = ledger.reserveBudget(chosen.amountUsdc, maxDailyCap);
+  const reservation = await ledger.reserveBudget(chosen.amountUsdc, maxDailyCap);
   if (!reservation.ok) {
     return {
       paid: false,
@@ -862,13 +909,13 @@ export async function guardedX402Fetch({
       quoteDigest,
       paymentOption: frozenQuote,
       guard,
-      spentTodayUsdc: ledger.getSpentTodayUsdc(),
+      spentTodayUsdc: await ledger.getSpentTodayUsdc(),
     };
   }
 
   let activeReservationId = reservation.reservationId;
   try {
-    const cachedProof = ledger.getRecoverableProof(fingerprint);
+    const cachedProof = await ledger.getRecoverableProof(fingerprint);
     let proofValue: string | null =
       cachedProof && cachedProof.quoteDigest === quoteDigest ? cachedProof.proofValue : null;
     const recoveredProof = Boolean(proofValue);
@@ -885,14 +932,14 @@ export async function guardedX402Fetch({
             quoteDigest,
             paymentOption: frozenQuote,
             guard,
-            spentTodayUsdc: ledger.getSpentTodayUsdc(),
+            spentTodayUsdc: await ledger.getSpentTodayUsdc(),
           };
         }
         const approval = await onApprovalRequired({
           quote: frozenQuote,
           quoteDigest,
           guard,
-          spentTodayUsdc: ledger.getSpentTodayUsdc(),
+          spentTodayUsdc: await ledger.getSpentTodayUsdc(),
         });
         if (
           approval &&
@@ -909,7 +956,7 @@ export async function guardedX402Fetch({
             quoteDigest,
             paymentOption: frozenQuote,
             guard,
-            spentTodayUsdc: ledger.getSpentTodayUsdc(),
+            spentTodayUsdc: await ledger.getSpentTodayUsdc(),
           };
         }
         const approved = approval === true || Boolean(typeof approval === "object" && approval?.approved);
@@ -923,7 +970,7 @@ export async function guardedX402Fetch({
             quoteDigest,
             paymentOption: frozenQuote,
             guard,
-            spentTodayUsdc: ledger.getSpentTodayUsdc(),
+            spentTodayUsdc: await ledger.getSpentTodayUsdc(),
           };
         }
       }
@@ -944,7 +991,7 @@ export async function guardedX402Fetch({
           quoteDigest,
           paymentOption: frozenQuote,
           guard,
-          spentTodayUsdc: ledger.getSpentTodayUsdc(),
+          spentTodayUsdc: await ledger.getSpentTodayUsdc(),
         };
       }
       if (signed && typeof signed === "object" && signed.boundQuote) {
@@ -964,7 +1011,7 @@ export async function guardedX402Fetch({
             quoteDigest,
             paymentOption: frozenQuote,
             guard,
-            spentTodayUsdc: ledger.getSpentTodayUsdc(),
+            spentTodayUsdc: await ledger.getSpentTodayUsdc(),
           };
         }
       }
@@ -991,12 +1038,12 @@ export async function guardedX402Fetch({
         signal: AbortSignal.timeout(15000),
       });
     } catch (err: any) {
-      ledger.recordRecoverableProof(fingerprint, {
+      await ledger.recordRecoverableProof(fingerprint, {
         proofValue,
         quoteDigest,
         ttlMs: Math.max(60000, idempotencyWindowMs || 60000),
       });
-      const failure = ledger.recordEndpointFailure(endpointKey, {
+      const failure = await ledger.recordEndpointFailure(endpointKey, {
         status: null,
         maxConsecutiveFailures,
         cooldownMs,
@@ -1012,37 +1059,37 @@ export async function guardedX402Fetch({
         recoverableProofCached: true,
         paymentOption: frozenQuote,
         guard,
-        spentTodayUsdc: ledger.getSpentTodayUsdc(),
+        spentTodayUsdc: await ledger.getSpentTodayUsdc(),
       };
     }
 
-    ledger.clearRecoverableProof(fingerprint);
+    await ledger.clearRecoverableProof(fingerprint);
     const latencyMs = Date.now() - t0;
     const paidBodyText = await paidRes.text();
     const delivered = Boolean(paidRes.ok && paidBodyText.trim().length > 0);
 
     if (paidRes.status !== 402 && activeReservationId) {
-      ledger.commitReservation(activeReservationId);
+      await ledger.commitReservation(activeReservationId);
       activeReservationId = null;
       if (leafMandate && typeof ledger.recordMandateSpend === "function") {
-        ledger.recordMandateSpend(leafMandate.mandateId, chosen.amountUsdc);
+        await ledger.recordMandateSpend(leafMandate.mandateId, chosen.amountUsdc);
       }
     }
 
     let mandateRevokedOnCompletion = false;
     if (delivered) {
-      ledger.recordPaymentFingerprint(fingerprint);
-      ledger.recordEndpointSuccess(endpointKey);
+      await ledger.recordPaymentFingerprint(fingerprint);
+      await ledger.recordEndpointSuccess(endpointKey);
       if (
         autoRevokeMandateOnCompletion &&
         leafMandate &&
         typeof ledger.revokeMandate === "function"
       ) {
-        ledger.revokeMandate(leafMandate.mandateId, "TASK_COMPLETED");
+        await ledger.revokeMandate(leafMandate.mandateId, "TASK_COMPLETED");
         mandateRevokedOnCompletion = true;
       }
     } else {
-      ledger.recordEndpointFailure(endpointKey, {
+      await ledger.recordEndpointFailure(endpointKey, {
         status: paidRes.status,
         maxConsecutiveFailures,
         cooldownMs,
@@ -1121,11 +1168,11 @@ export async function guardedX402Fetch({
       bodyText: paidBodyText,
       paymentOption: frozenQuote,
       guard,
-      spentTodayUsdc: ledger.getSpentTodayUsdc(),
+      spentTodayUsdc: await ledger.getSpentTodayUsdc(),
     };
   } finally {
     if (activeReservationId) {
-      ledger.releaseReservation(activeReservationId);
+      await ledger.releaseReservation(activeReservationId);
     }
   }
 }

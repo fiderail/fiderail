@@ -30,7 +30,7 @@ from .policy import (
     validate_mandate_chain,
     verify_salted_receipt_v2,
 )
-from .ledger import SqliteSpendLedger
+from .ledger import ExternalTrustCacheProtocol, SpendLedgerProtocol, SqliteSpendLedger
 from .client import FideRailClient, parse_x402_challenge
 
 __version__ = SDK_VERSION
@@ -61,6 +61,8 @@ __all__ = [
     "create_salted_receipt_v2",
     "verify_salted_receipt_v2",
     "validate_mandate_chain",
+    "ExternalTrustCacheProtocol",
+    "SpendLedgerProtocol",
     "SqliteSpendLedger",
     "FideRailClient",
     "parse_x402_challenge",

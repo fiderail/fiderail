@@ -4,13 +4,27 @@ All notable public Open-Core changes to FideRail are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-- **Authoritative Release**: `v2.4.2` ([`spec/fiderail.manifest.json`](spec/fiderail.manifest.json))
+- **Authoritative Release**: `v2.4.3` ([`spec/fiderail.manifest.json`](spec/fiderail.manifest.json))
 - **Primary Source (GitHub, Apache-2.0)**: `https://github.com/fiderail/fiderail`
 - **Mirror Repository (GitLab, Apache-2.0)**: `https://gitlab.com/fiderail/fiderail`
 
 ---
 
 ## [Unreleased]
+
+---
+
+## [2.4.3] - 2026-12-06
+
+### Added
+
+- **One-Line Dual-Ecosystem Setup & Diagnostics CLI (`@fiderail/cli` + Python `fiderail` CLI)**:
+  - Published the zero-third-party-dep Apache-2.0 CLI package `@fiderail/cli` (`npx -y @fiderail/cli install`) and matching Python `>= 3.9` console script entry point `fiderail = "fiderail.cli:main"` (`pipx run fiderail install`).
+  - Added `install` (alias `init`) to auto-detect or explicitly configure **Claude Code**, **Cursor**, **Windsurf**, **Codex** (TOML), and **OpenClaw** with Remote Streamable HTTP MCP (`https://api.fiderail.com/mcp`) or local `stdio` `@fiderail/mcp` + canonical anti-drain `SKILL.md` instructions, with idempotent JSON/TOML merging, automatic `.fiderail.bak.<timestamp>` backups, `--dry-run`, `--scope project|user`, and zero access to private keys.
+  - Added `seller-init` to scaffold non-custodial `x402#2299` `onBeforeSettle` middleware starters (TypeScript or Python) alongside live terminal commands (`check`/`health`, `trust`, `preflight`, `services`, `diagnose`).
+- **Enterprise Async Distributed Budget Lock & Trust Cache Interfaces (`@fiderail/core`, `@fiderail/guard`, Python `fiderail`)**:
+  - Exported `MaybePromise<T>`, relaxed `ExternalTrustCache` (`@fiderail/core`) and `SpendLedger` (`@fiderail/guard`) to support async Promise-returning implementations, awaited all ledger/cache calls inside `RemoteTrustClient`, `guardedX402Fetch`, and `guardPaymentIntent`, and kept `createSpendLedger()` returning synchronous `SyncSpendLedger` for 100% backwards compatibility.
+  - Added `@runtime_checkable` `SpendLedgerProtocol` and `ExternalTrustCacheProtocol` to the Python SDK with optional `ledger` and `external_cache` injection in `FideRailClient.__init__` (`_owns_ledger` pool-lifecycle protection), plus Redis Lua & PostgreSQL `FOR UPDATE` distributed reference adapters in [`docs/04-operations.md`](docs/04-operations.md).
 
 ---
 

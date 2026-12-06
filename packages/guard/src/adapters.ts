@@ -24,14 +24,15 @@ import {
   type TrustEngine,
 } from "@fiderail/core";
 import { verifyEd25519MandateSignature } from "./mandate.js";
-import { createSqliteSpendLedger, type EdgeSpendLedger } from "./sqlite-ledger.js";
+import type { SpendLedger } from "./index.js";
+import { createSqliteSpendLedger } from "./sqlite-ledger.js";
 
 export interface GuardPaymentIntentOptions<TExecutionResult = unknown> {
   intent: PaymentIntent;
   engine: TrustEngine;
-  ledger?: Partial<EdgeSpendLedger> &
+  ledger?: Partial<SpendLedger> &
     Pick<
-      EdgeSpendLedger,
+      SpendLedger,
       "getSpentTodayUsdc" | "getEffectiveSpentTodayUsdc" | "reserveBudget" | "commitReservation" | "releaseReservation"
     >;
   policy?: FirewallPolicy;
@@ -110,7 +111,7 @@ export async function guardPaymentIntent<TExecutionResult = unknown>(
         delivered: false,
         decision: "BLOCK",
         reasons: [`OUTBOUND_SECRET_DETECTED:${scan.matches.join(",")}`],
-        spentTodayUsdc: ledger.getSpentTodayUsdc(),
+        spentTodayUsdc: await ledger.getSpentTodayUsdc(),
       };
     }
   }
@@ -119,12 +120,12 @@ export async function guardPaymentIntent<TExecutionResult = unknown>(
   const leafMandate = mandateChain && mandateChain.length > 0 ? mandateChain[mandateChain.length - 1] : null;
   const mergedRevoked = new Set<string>(revokedMandateIds || []);
   if (typeof ledger.getRevokedMandateIds === "function") {
-    for (const id of ledger.getRevokedMandateIds()) mergedRevoked.add(id);
+    for (const id of await ledger.getRevokedMandateIds()) mergedRevoked.add(id);
   }
   const trackedMandateSpend =
     options.spentUnderMandateUsd ??
     (leafMandate && typeof ledger.getMandateSpentUsd === "function"
-      ? ledger.getMandateSpentUsd(leafMandate.mandateId)
+      ? await ledger.getMandateSpentUsd(leafMandate.mandateId)
       : 0);
 
   if (mandateChain && mandateChain.length > 0) {
@@ -143,13 +144,13 @@ export async function guardPaymentIntent<TExecutionResult = unknown>(
         delivered: false,
         decision: "BLOCK",
         reasons: sigCheck.reasons,
-        spentTodayUsdc: ledger.getSpentTodayUsdc(),
+        spentTodayUsdc: await ledger.getSpentTodayUsdc(),
       };
     }
   }
 
   // 3. Control Plane evaluation (Mandate + Risk Intelligence + Policy Firewall)
-  const effectiveSpentBefore = ledger.getEffectiveSpentTodayUsdc();
+  const effectiveSpentBefore = await ledger.getEffectiveSpentTodayUsdc();
   const verdict = await engine.evaluatePaymentIntent({
     intent,
     mandateChain,
@@ -167,7 +168,7 @@ export async function guardPaymentIntent<TExecutionResult = unknown>(
       decision: "BLOCK",
       reasons: verdict.reasons,
       verdict,
-      spentTodayUsdc: ledger.getSpentTodayUsdc(),
+      spentTodayUsdc: await ledger.getSpentTodayUsdc(),
     };
   }
 
@@ -179,14 +180,14 @@ export async function guardPaymentIntent<TExecutionResult = unknown>(
       decision: verdict.decision,
       reasons: verdict.reasons,
       verdict,
-      spentTodayUsdc: ledger.getSpentTodayUsdc(),
+      spentTodayUsdc: await ledger.getSpentTodayUsdc(),
     };
   }
 
   // 4. Atomic two-phase budget reservation before local wallet/session execution
   const maxDailyCap =
     verdict.firewallCheck.policyApplied.maxDailyUsdc ?? effectivePolicy.maxDailyUsdc ?? 10;
-  const reservation = ledger.reserveBudget(intent.amountUsd, maxDailyCap);
+  const reservation = await ledger.reserveBudget(intent.amountUsd, maxDailyCap);
   if (!reservation.ok) {
     return {
       allowed: false,
@@ -195,7 +196,7 @@ export async function guardPaymentIntent<TExecutionResult = unknown>(
       decision: "BLOCK",
       reasons: ["EXCEEDS_DAILY_BUDGET"],
       verdict,
-      spentTodayUsdc: ledger.getSpentTodayUsdc(),
+      spentTodayUsdc: await ledger.getSpentTodayUsdc(),
     };
   }
 
@@ -207,12 +208,12 @@ export async function guardPaymentIntent<TExecutionResult = unknown>(
     const delivered = Boolean(execOut.ok);
 
     if (activeResId) {
-      ledger.commitReservation(activeResId);
+      await ledger.commitReservation(activeResId);
       activeResId = null;
     }
 
     if (leafMandate && typeof ledger.recordMandateSpend === "function") {
-      ledger.recordMandateSpend(leafMandate.mandateId, intent.amountUsd);
+      await ledger.recordMandateSpend(leafMandate.mandateId, intent.amountUsd);
     }
 
     let mandateRevokedOnCompletion = false;
@@ -222,7 +223,7 @@ export async function guardPaymentIntent<TExecutionResult = unknown>(
       leafMandate &&
       typeof ledger.revokeMandate === "function"
     ) {
-      ledger.revokeMandate(leafMandate.mandateId, "TASK_COMPLETED");
+      await ledger.revokeMandate(leafMandate.mandateId, "TASK_COMPLETED");
       mandateRevokedOnCompletion = true;
     }
 
@@ -271,11 +272,11 @@ export async function guardPaymentIntent<TExecutionResult = unknown>(
       mandateRevokedOnCompletion,
       deliveryReceiptV2,
       executionResult: execOut.result,
-      spentTodayUsdc: ledger.getSpentTodayUsdc(),
+      spentTodayUsdc: await ledger.getSpentTodayUsdc(),
     };
   } finally {
     if (activeResId) {
-      ledger.releaseReservation(activeResId);
+      await ledger.releaseReservation(activeResId);
     }
   }
 }

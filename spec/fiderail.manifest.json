@@ -4,7 +4,7 @@
   "project": {
     "name": "FideRail",
     "packageName": "fiderail",
-    "currentRelease": "2.4.2",
+    "currentRelease": "2.4.3",
     "tagline": "Local-First Non-Custodial Payment Control Plane & Reliability Infrastructure for AI Agents",
     "website": "https://fiderail.com",
     "apiBaseUrl": "https://api.fiderail.com",
@@ -276,7 +276,7 @@
     }
   },
   "pricing": {
-    "openSourceSdk": "Apache-2.0 open-source protocol and local deterministic Edge Guard SDK (@fiderail/guard, @fiderail/core, @fiderail/seller, @fiderail/spec, @fiderail/zk-types, @fiderail/mcp, Python fiderail) — $0 forever. Unrestricted integration and modification for individuals, enterprises, and AI agents; trademark impersonation and unapproved reselling or rebranded redistribution of FideRail cloud intelligence are prohibited.",
+    "openSourceSdk": "Apache-2.0 open-source protocol and local deterministic Edge Guard SDK (@fiderail/guard, @fiderail/core, @fiderail/seller, @fiderail/spec, @fiderail/zk-types, @fiderail/mcp, @fiderail/cli, Python fiderail) — $0 forever. Unrestricted integration and modification for individuals, enterprises, and AI agents; trademark impersonation and unapproved reselling or rebranded redistribution of FideRail cloud intelligence are prohibited.",
     "publicFreeTier": "Permanent limited free tier on api.fiderail.com governed strictly by technical rate limits (120 req/min general API & /mcp, 6 req/min grader, 10 req/min telemetry) — zero account registration, zero entity or KYC discrimination, best-effort availability (no SLA).",
     "overageMetering": "Automated paid usage beyond free-tier quotas via HTTP 402 stablecoin settlement ($0.001 USDC/call on GET /v1/trust/{chain}/{address} when overage metering and a payment verifier are configured on the node; otherwise HTTP 429 with Retry-After) or prepaid high-throughput capacity — zero custody, zero percentage take rate on agent payments.",
     "enterpriseSupport": "Dedicated high-QPS throughput, real-time anomaly webhooks, and custom reliability data feeds via founder@fiderail.com (zero black-box score overrides or manual whitelisting).",
@@ -295,7 +295,7 @@
     { "method": "POST", "path": "/v1/telemetry/delivery", "summary": "Report L2 post-payment delivery telemetry (fiderail-sar-v2 required, deduplicated, unverified negative claims quarantined)", "status": "ACTIVE" },
     { "method": "POST", "path": "/mcp", "summary": "Remote Streamable HTTP MCP (JSON-RPC 2.0) endpoint exposing the 5 stateless FideRail trust, pre-flight firewall, service discovery, and diagnostic tools (guarded_x402_fetch stays local stdio-only)", "status": "ACTIVE" },
     { "method": "GET", "path": "/.well-known/fiderail-keys.json", "summary": "Public Ed25519 verification keys and canonical signing format for Merkle stateRoot commitments", "status": "ACTIVE" },
-    { "method": "GET", "path": "/.well-known/fiderail-manifest.json", "summary": "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.2", "status": "ACTIVE" },
+    { "method": "GET", "path": "/.well-known/fiderail-manifest.json", "summary": "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.3", "status": "ACTIVE" },
     { "method": "GET", "path": "/reports/1m-audit", "summary": "Published stratified 1M+ On-Chain Agent Payments Audit Report (HTML/Markdown)", "status": "ACTIVE" }
   ],
   "mcpTools": [

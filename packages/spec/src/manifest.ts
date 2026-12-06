@@ -114,7 +114,7 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
   project: {
     name: "FideRail",
     packageName: "fiderail",
-    currentRelease: "2.4.2",
+    currentRelease: "2.4.3",
     tagline:
       "Local-First Non-Custodial Payment Control Plane & Reliability Infrastructure for AI Agents",
     website: "https://fiderail.com",
@@ -417,7 +417,7 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
   },
   pricing: {
     openSourceSdk:
-      "Apache-2.0 open-source protocol and local deterministic Edge Guard SDK (@fiderail/guard, @fiderail/core, @fiderail/seller, @fiderail/spec, @fiderail/zk-types, @fiderail/mcp, Python fiderail) — $0 forever. Unrestricted integration and modification for individuals, enterprises, and AI agents; trademark impersonation and unapproved reselling or rebranded redistribution of FideRail cloud intelligence are prohibited.",
+      "Apache-2.0 open-source protocol and local deterministic Edge Guard SDK (@fiderail/guard, @fiderail/core, @fiderail/seller, @fiderail/spec, @fiderail/zk-types, @fiderail/mcp, @fiderail/cli, Python fiderail) — $0 forever. Unrestricted integration and modification for individuals, enterprises, and AI agents; trademark impersonation and unapproved reselling or rebranded redistribution of FideRail cloud intelligence are prohibited.",
     publicFreeTier:
       "Permanent limited free tier on api.fiderail.com governed strictly by technical rate limits (120 req/min general API & /mcp, 6 req/min grader, 10 req/min telemetry) — zero account registration, zero entity or KYC discrimination, best-effort availability (no SLA).",
     overageMetering:
@@ -501,7 +501,7 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
     {
       method: "GET",
       path: "/.well-known/fiderail-manifest.json",
-      summary: "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.2",
+      summary: "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.3",
       status: "ACTIVE",
     },
     {

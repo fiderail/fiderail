@@ -1,6 +1,6 @@
 {
   "name": "fiderail",
-  "version": "2.4.2",
+  "version": "2.4.3",
   "private": true,
   "description": "FideRail Open-Core: Non-Custodial Payment Control Plane, Edge Guardrails & Cryptographic Verification SDKs for AI Agents (4 chains x 2 stablecoins).",
   "homepage": "https://fiderail.com",

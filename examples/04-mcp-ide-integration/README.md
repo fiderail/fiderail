@@ -1,8 +1,18 @@
 # Demo 04 · Claude Code & Cursor MCP Integration Kit
 
-Connect any MCP-compatible AI coding agent (Claude Code, Cursor, Windsurf, Cline) to FideRail in under 1 minute with **zero local database**:
+Connect any MCP-compatible AI coding agent (Claude Code, Cursor, Windsurf, Codex, OpenClaw, Cline) to FideRail in under 1 minute with **zero local database**:
 
-### Option A · Zero-Install Remote Streamable HTTP MCP (Recommended)
+### One-Line CLI Auto-Setup (Recommended)
+```bash
+# Node.js (>= 22.13.0)
+npx -y @fiderail/cli install
+
+# Or zero-dependency Python (>= 3.9)
+pipx run fiderail install
+```
+Pass `--target claude|cursor|windsurf|codex|openclaw|all` or `--mode stdio` to customize targets and transport.
+
+### Manual Option A · Zero-Install Remote Streamable HTTP MCP
 Point your MCP client to `https://api.fiderail.com/mcp`:
 - Generic Streamable HTTP config: [`remote-streamable-http-mcp.json`](./remote-streamable-http-mcp.json)
 - Cursor `.cursor/mcp.json`: [`cursor-mcp.json`](./cursor-mcp.json)

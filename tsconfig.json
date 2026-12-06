@@ -6,6 +6,7 @@
     { "path": "./packages/core" },
     { "path": "./packages/guard" },
     { "path": "./packages/seller" },
-    { "path": "./apps/mcp" }
+    { "path": "./apps/mcp" },
+    { "path": "./apps/cli" }
   ]
 }

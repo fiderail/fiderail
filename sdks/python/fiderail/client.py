@@ -10,7 +10,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
 
-from .ledger import SqliteSpendLedger
+from .ledger import ExternalTrustCacheProtocol, SpendLedgerProtocol, SqliteSpendLedger
 from .policy import (
     DEFAULT_FIREWALL_POLICY,
     clamp_policy,
@@ -101,20 +101,30 @@ class FideRailClient:
         api_base_url: str = API_BASE_URL,
         *,
         ledger_path: str = ":memory:",
+        ledger: Optional[SpendLedgerProtocol] = None,
+        external_cache: Optional[ExternalTrustCacheProtocol] = None,
         cache_ttl_ms: int = 30000,
         timeout_sec: float = 6.0,
         on_outage: str = "fail-closed",
         host_policy: Optional[Dict[str, Any]] = None,
     ) -> None:
         self.api_base_url = api_base_url.rstrip("/")
-        self.ledger = SqliteSpendLedger(ledger_path)
+        self._owns_ledger = ledger is None
+        self.ledger: SpendLedgerProtocol = ledger if ledger is not None else SqliteSpendLedger(ledger_path)
+        if external_cache is not None:
+            self.trust_cache: Optional[ExternalTrustCacheProtocol] = external_cache
+        elif isinstance(self.ledger, ExternalTrustCacheProtocol):
+            self.trust_cache = self.ledger
+        else:
+            self.trust_cache = None
         self.cache_ttl_ms = max(0, int(cache_ttl_ms))
         self.timeout_sec = max(0.5, float(timeout_sec))
         self.on_outage = on_outage if on_outage in ("fail-closed", "fail-open-micro") else "fail-closed"
         self.host_policy = dict(host_policy) if isinstance(host_policy, dict) else None
 
     def close(self) -> None:
-        self.ledger.close()
+        if self._owns_ledger:
+            self.ledger.close()
 
     def _request_json(self, method: str, path: str, body: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         url = f"{self.api_base_url}{path}"
@@ -137,16 +147,17 @@ class FideRailClient:
             raise RuntimeError(f"FideRail API error ({exc.code}): {msg}") from exc
 
     def _resolve_trust_with_meta(self, chain: str, address: str) -> Tuple[Dict[str, Any], Optional[str]]:
-        cached = self.ledger.get_cached_trust(chain, address)
-        if cached is not None:
-            return cached, None
+        if self.trust_cache is not None:
+            cached = self.trust_cache.get_cached_trust(chain, address)
+            if cached is not None:
+                return cached, None
         try:
             profile = self._request_json(
                 "GET",
                 f"/v1/trust/{urllib.parse.quote(chain)}/{urllib.parse.quote(address)}",
             )
-            if self.cache_ttl_ms > 0:
-                self.ledger.set_cached_trust(chain, address, profile, self.cache_ttl_ms)
+            if self.cache_ttl_ms > 0 and self.trust_cache is not None:
+                self.trust_cache.set_cached_trust(chain, address, profile, self.cache_ttl_ms)
             return profile, None
         except Exception as exc:
             return (

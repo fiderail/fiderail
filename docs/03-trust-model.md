@@ -2,7 +2,7 @@
 
 > **SSOT Status**: Authoritative Specification  
 > **Machine Source**: [`spec/fiderail.manifest.json`](../spec/fiderail.manifest.json) (`schemaVersion: 1.0.0`)  
-> **Release**: `v2.4.2` | **Active Model**: `trust-v2` (`PROPRIETARY_CLOUD_VERIFIABLE_OUTPUT`)
+> **Release**: `v2.4.3` | **Active Model**: `trust-v2` (`PROPRIETARY_CLOUD_VERIFIABLE_OUTPUT`)
 
 ---
 

@@ -6,6 +6,8 @@ Non-custodial buyer-side Guard-and-Pay adapter for [FideRail](https://fiderail.c
 
 ```bash
 npm install @fiderail/guard
+# Or configure your AI IDE (Claude Code, Cursor, Windsurf, Codex, OpenClaw) in one line:
+npx -y @fiderail/cli install
 ```
 
 ## Quick Usage
@@ -29,7 +31,7 @@ console.log(result.decision, result.readyToSign);
 ## Key Exports
 
 - **Guard-and-Pay & Protocol Adapters**: `guardedX402Fetch`, `parseX402Challenge`, `parseX402ChallengeWithMeta`, `guardPaymentIntent`, `guardMcpToolPayment`, `guardA2aTaskPayment`, `guardSessionKeyIntent`
-- **Edge Spend Ledgers**: `createSpendLedger`, `createSqliteSpendLedger` (`SpendLedger`, `EdgeSpendLedger`)
+- **Edge Spend Ledgers**: `createSpendLedger`, `createSqliteSpendLedger` (`SyncSpendLedger`, async-capable `SpendLedger`, `EdgeSpendLedger`, `ExternalTrustCache`, `MaybePromise`) — both `guardedX402Fetch` and `guardPaymentIntent` `await` `SpendLedger` methods so distributed Redis Lua / PostgreSQL `FOR UPDATE` budget locks drop in with zero core dependencies. See [Edge Operations](https://fiderail.com/docs/operations).
 - **Ed25519 Capability Mandates**: `generateMandateKeypair`, `issueRootMandate`, `delegateChildMandate`, `verifyEd25519MandateSignature`, `verifySignedMandateChain`, `encodeEd25519Identity`, `decodeEd25519Identity`
 - **Policy & Digest Helpers**: `CANONICAL_USDC_ASSETS`, `clampPolicy`, `scanOutboundSecrets`, `computeQuoteDigest`, `computePaymentFingerprint`, `computeDeliveryReceipt`, `isAssetAllowed`
 

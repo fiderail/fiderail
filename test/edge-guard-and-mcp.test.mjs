@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -25,6 +27,7 @@ import {
   delegateChildMandate,
   generateMandateKeypair,
   guardedX402Fetch,
+  guardPaymentIntent,
   issueRootMandate,
   verifySignedMandateChain,
 } from "@fiderail/guard";
@@ -433,5 +436,543 @@ test("fiderail-mcp CLI supports --version, --help, and --check without hanging",
     assert.equal(parsed.sampleAgent.tier, "HIGH_TRUST");
   } finally {
     await new Promise((r) => mockCloud.close(r));
+  }
+});
+
+test("Async Promise-based ExternalTrustCache & SpendLedger enforce concurrent locks cleanly", async () => {
+  const payee = "0x7284d41b5b852f2bd4c99bdf95043d84452d299c";
+  const usdcBase = getPrimaryAssetContract("base");
+  const sleepTick = () => new Promise((r) => setTimeout(r, 5));
+
+  // Async ExternalTrustCache mock
+  let trustFetches = 0;
+  const cacheStore = new Map();
+  const asyncExternalCache = {
+    async getCachedTrust(chain, addr) {
+      await sleepTick();
+      return cacheStore.get(`${chain}:${addr.toLowerCase()}`) || null;
+    },
+    async setCachedTrust(chain, addr, profile) {
+      await sleepTick();
+      cacheStore.set(`${chain}:${addr.toLowerCase()}`, profile);
+    },
+  };
+
+  // Mock cloud + paid server
+  let paidDeliveries = 0;
+  const srv = http.createServer((req, res) => {
+    if (req.url?.startsWith("/v1/trust/base/")) {
+      trustFetches += 1;
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          found: true,
+          chain: "base",
+          address: payee,
+          creditScore: 94,
+          confidence: 0.96,
+          confidenceLevel: "HIGH",
+          riskLevel: "LOW",
+          tier: "HIGH_TRUST",
+          riskFlags: [],
+        })
+      );
+      return;
+    }
+    if (req.url === "/v1/telemetry/delivery") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, persisted: true }));
+      return;
+    }
+    if (req.url?.startsWith("/paid")) {
+      if (req.headers["x-payment"] === "async-proof-ok") {
+        paidDeliveries += 1;
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true, n: paidDeliveries }));
+        return;
+      }
+      const challenge = {
+        x402Version: 2,
+        accepts: [
+          {
+            scheme: "exact",
+            network: "eip155:8453",
+            asset: usdcBase,
+            payTo: payee,
+            amount: "400000",
+          },
+        ],
+      };
+      res.writeHead(402, {
+        "Content-Type": "application/json",
+        "PAYMENT-REQUIRED": Buffer.from(JSON.stringify(challenge)).toString("base64"),
+      });
+      res.end(JSON.stringify(challenge));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const baseUrl = `http://127.0.0.1:${srv.address().port}`;
+
+  // Async Promise-backed SpendLedger with serialized reservation state
+  const buildAsyncLedger = () => {
+    let spent = 0;
+    let seq = 0;
+    const reserved = new Map();
+    const proofs = new Map();
+    const mandateSpend = new Map();
+    const revoked = new Set();
+    let lock = Promise.resolve();
+    const synchronized = (fn) => {
+      const p = lock.then(fn, fn);
+      lock = p.then(
+        () => undefined,
+        () => undefined
+      );
+      return p;
+    };
+
+    return {
+      async getSpentTodayUsdc() {
+        await sleepTick();
+        return Number(spent.toFixed(6));
+      },
+      async getPendingReservedTodayUsdc() {
+        await sleepTick();
+        let sum = 0;
+        for (const v of reserved.values()) sum += v;
+        return Number(sum.toFixed(6));
+      },
+      async getEffectiveSpentTodayUsdc() {
+        await sleepTick();
+        let sum = spent;
+        for (const v of reserved.values()) sum += v;
+        return Number(sum.toFixed(6));
+      },
+      async getTxCountToday() {
+        return 0;
+      },
+      async recordSpend(amt) {
+        return synchronized(async () => {
+          spent += amt;
+          return Number(spent.toFixed(6));
+        });
+      },
+      async reserveBudget(amt, cap) {
+        return synchronized(async () => {
+          await sleepTick();
+          let pending = 0;
+          for (const v of reserved.values()) pending += v;
+          if (spent + pending + amt > cap + 1e-9) {
+            return { ok: false, reservationId: null, effectiveSpentUsdc: Number((spent + pending).toFixed(6)) };
+          }
+          seq += 1;
+          const id = `ares_${seq}`;
+          reserved.set(id, amt);
+          return {
+            ok: true,
+            reservationId: id,
+            effectiveSpentUsdc: Number((spent + pending + amt).toFixed(6)),
+          };
+        });
+      },
+      async commitReservation(id) {
+        return synchronized(async () => {
+          await sleepTick();
+          const amt = reserved.get(id) || 0;
+          reserved.delete(id);
+          spent += amt;
+          return Number(spent.toFixed(6));
+        });
+      },
+      async releaseReservation(id) {
+        return synchronized(async () => {
+          if (!id) return false;
+          return reserved.delete(id);
+        });
+      },
+      async recordRecoverableProof(fp, opts) {
+        proofs.set(fp, { ...opts, expiresAtMs: Date.now() + 60000 });
+      },
+      async getRecoverableProof(fp) {
+        return proofs.get(fp) || null;
+      },
+      async clearRecoverableProof(fp) {
+        proofs.delete(fp);
+      },
+      async checkIdempotency() {
+        return { isDuplicate: false, secondsSinceLast: null };
+      },
+      async recordPaymentFingerprint() {},
+      async checkCircuitBreaker() {
+        return { open: false, retryAfterSec: 0, consecutiveFailures: 0, lastStatus: null };
+      },
+      async recordEndpointFailure() {
+        return { opened: false, consecutiveFailures: 0, retryAfterSec: 0 };
+      },
+      async recordEndpointSuccess() {},
+      async getMandateSpentUsd(id) {
+        return mandateSpend.get(id) || 0;
+      },
+      async recordMandateSpend(id, amt) {
+        const next = (mandateSpend.get(id) || 0) + amt;
+        mandateSpend.set(id, next);
+        return next;
+      },
+      async revokeMandate(id) {
+        revoked.add(id);
+      },
+      async getRevokedMandateIds() {
+        return new Set(revoked);
+      },
+    };
+  };
+
+  const engine = createRemoteTrustClient({
+    apiBaseUrl: baseUrl,
+    externalCache: asyncExternalCache,
+    cacheTtlMs: 60000,
+  });
+  const asyncLedger = buildAsyncLedger();
+
+  try {
+    // 1. Concurrent Promise.all burst (5 x $0.40 against $1.00 daily cap -> strictly 2 succeed)
+    const burst = await Promise.all(
+      [1, 2, 3, 4, 5].map((i) =>
+        guardedX402Fetch({
+          url: `${baseUrl}/paid?i=${i}`,
+          engine,
+          ledger: asyncLedger,
+          policy: { maxSingleTxUsdc: 0.5, maxDailyUsdc: 1.0, idempotencyWindowSec: 0 },
+          telemetryOptOut: true,
+          signer: async () => {
+            await sleepTick();
+            return "async-proof-ok";
+          },
+        })
+      )
+    );
+    assert.equal(burst.filter((r) => r.paid).length, 2);
+    assert.equal(burst.filter((r) => r.reason === "EXCEEDS_DAILY_BUDGET").length, 3);
+    assert.equal(await asyncLedger.getSpentTodayUsdc(), 0.8);
+
+    // 2. Async ExternalTrustCache hit avoided repeat remote /v1/trust fetch across separate client instance
+    const fetchesBeforeCachedLookup = trustFetches;
+    const engineCachedOnly = createRemoteTrustClient({
+      apiBaseUrl: "http://127.0.0.1:1",
+      externalCache: asyncExternalCache,
+      cacheTtlMs: 60000,
+    });
+    const hitProfile = await engineCachedOnly.getAgentTrust("base", payee);
+    assert.equal(hitProfile.creditScore, 94);
+    assert.equal(trustFetches, fetchesBeforeCachedLookup);
+
+    // 3. guardPaymentIntent awaits async SpendLedger (commit + release on error)
+    const adapterLedger = buildAsyncLedger();
+    const resFail = await assert.rejects(
+      () =>
+        guardPaymentIntent({
+          intent: {
+            intentId: "async-intent-fail",
+            protocol: "a2a",
+            chain: "base",
+            assetContract: usdcBase,
+            assetSymbol: "USDC",
+            amountRaw: "200000",
+            amountUsd: 0.2,
+            payee,
+            resourceUrl: "https://agent.example/task",
+          },
+          engine,
+          ledger: adapterLedger,
+          policy: { maxDailyUsdc: 1.0 },
+          telemetryOptOut: true,
+          executor: async () => {
+            throw new Error("boom");
+          },
+        }),
+      /boom/
+    );
+    void resFail;
+    assert.equal(await adapterLedger.getEffectiveSpentTodayUsdc(), 0);
+
+    const mandateKp = generateMandateKeypair();
+    const mnd = issueRootMandate({
+      issuerPrivateKeyPem: mandateKp.privateKeyPem,
+      subjectIdentity: generateMandateKeypair().identity,
+      mode: "SPECIFIED",
+      ttlSec: 300,
+      constraints: {
+        maxSingleTxUsd: 0.5,
+        maxTotalUsd: 1.0,
+        allowedChains: ["base"],
+        allowedAssets: ["USDC"],
+      },
+    });
+    const resOk = await guardPaymentIntent({
+      intent: {
+        intentId: "async-intent-ok",
+        protocol: "mcp-pay",
+        chain: "base",
+        assetContract: usdcBase,
+        assetSymbol: "USDC",
+        amountRaw: "250000",
+        amountUsd: 0.25,
+        payee,
+        resourceUrl: "https://mcp.example/tool",
+      },
+      engine,
+      ledger: adapterLedger,
+      mandateChain: [mnd],
+      autoRevokeMandateOnCompletion: true,
+      policy: { maxDailyUsdc: 1.0 },
+      telemetryOptOut: true,
+      executor: async () => ({ ok: true, httpStatus: 200, responseBody: '{"ok":true}' }),
+    });
+    assert.equal(resOk.allowed, true);
+    assert.equal(resOk.delivered, true);
+    assert.equal(resOk.mandateRevokedOnCompletion, true);
+    assert.equal(resOk.spentTodayUsdc, 0.25);
+    assert.equal((await adapterLedger.getRevokedMandateIds()).has(mnd.mandateId), true);
+  } finally {
+    await engine.close();
+    await new Promise((r) => srv.close(r));
+  }
+});
+
+test("@fiderail/cli handles install (dry-run, backup, idempotent merge, stdio), seller-init, and check", async () => {
+  const cliBin = path.join(ROOT_DIR, "apps", "cli", "dist", "cli.js");
+  const runFiderailCli = (args, extraEnv = {}) =>
+    new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [cliBin, ...args], {
+        env: { ...process.env, ...extraEnv },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (d) => (stdout += d.toString("utf8")));
+      child.stderr.on("data", (d) => (stderr += d.toString("utf8")));
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        reject(new Error(`fiderail ${args.join(" ")} timed out`));
+      }, 8000);
+      child.once("exit", (code) => {
+        clearTimeout(timer);
+        resolve({ code, stdout, stderr });
+      });
+    });
+
+  const ver = await runFiderailCli(["--version"]);
+  assert.equal(ver.code, 0);
+  assert.equal(ver.stdout.trim(), `fiderail v${FIDERAIL_MANIFEST.project.currentRelease}`);
+
+  const help = await runFiderailCli(["--help"]);
+  assert.equal(help.code, 0);
+  for (const cmd of ["install", "seller-init", "check", "trust", "preflight", "services", "diagnose"]) {
+    assert.ok(help.stdout.includes(cmd), `CLI --help missing ${cmd}`);
+  }
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "fiderail-ts-cli-"));
+  const projDir = path.join(tmpRoot, "project");
+  const homeDir = path.join(tmpRoot, "home");
+  fs.mkdirSync(projDir, { recursive: true });
+  fs.mkdirSync(homeDir, { recursive: true });
+
+  try {
+    // 1. --dry-run creates zero files
+    const dry = await runFiderailCli([
+      "install",
+      "--target",
+      "all",
+      "--mode",
+      "remote",
+      "--dir",
+      projDir,
+      "--home",
+      homeDir,
+      "--dry-run",
+      "--json",
+    ]);
+    assert.equal(dry.code, 0, dry.stderr);
+    const dryJson = JSON.parse(dry.stdout);
+    assert.equal(dryJson.ok, true);
+    assert.equal(dryJson.dryRun, true);
+    assert.equal(dryJson.privateKeysTouched, false);
+    assert.deepEqual(dryJson.targets, ["claude", "cursor", "windsurf", "codex", "openclaw"]);
+    assert.equal(fs.existsSync(path.join(projDir, ".mcp.json")), false);
+
+    // 2. Seed existing JSON & TOML configs -> preserve unrelated servers & tables + create backups
+    fs.writeFileSync(
+      path.join(projDir, ".mcp.json"),
+      JSON.stringify({ customFlag: true, mcpServers: { existingTool: { command: "echo" } } }, null, 2) + "\n"
+    );
+    fs.mkdirSync(path.join(projDir, ".codex"), { recursive: true });
+    fs.writeFileSync(
+      path.join(projDir, ".codex", "config.toml"),
+      'model = "gpt-5"\n\n[mcp_servers.other]\nurl = "https://other.example/mcp"\n'
+    );
+
+    const first = await runFiderailCli([
+      "install",
+      "--target",
+      "all",
+      "--mode",
+      "remote",
+      "--dir",
+      projDir,
+      "--home",
+      homeDir,
+      "--json",
+    ]);
+    assert.equal(first.code, 0, first.stderr);
+    const firstJson = JSON.parse(first.stdout);
+    const claudeAct = firstJson.actions.find((a) => a.target === "claude" && a.kind === "mcp_config");
+    assert.equal(claudeAct.status, "updated");
+    assert.ok(claudeAct.backupPath && fs.existsSync(claudeAct.backupPath));
+    const codexAct = firstJson.actions.find((a) => a.target === "codex" && a.kind === "mcp_config");
+    assert.equal(codexAct.status, "updated");
+    assert.ok(codexAct.backupPath && fs.existsSync(codexAct.backupPath));
+
+    const mergedMcp = JSON.parse(fs.readFileSync(path.join(projDir, ".mcp.json"), "utf8"));
+    assert.equal(mergedMcp.customFlag, true);
+    assert.deepEqual(mergedMcp.mcpServers.existingTool, { command: "echo" });
+    assert.deepEqual(mergedMcp.mcpServers.fiderail, {
+      type: "http",
+      url: "https://api.fiderail.com/mcp",
+    });
+
+    const codexToml = fs.readFileSync(path.join(projDir, ".codex", "config.toml"), "utf8");
+    assert.ok(codexToml.includes('model = "gpt-5"'));
+    assert.ok(codexToml.includes("[mcp_servers.other]"));
+    assert.ok(codexToml.includes("[mcp_servers.fiderail]"));
+    assert.ok(codexToml.includes('url = "https://api.fiderail.com/mcp"'));
+    assert.ok(
+      fs
+        .readFileSync(path.join(projDir, ".agents", "skills", "fiderail-payment-firewall", "SKILL.md"), "utf8")
+        .includes("fiderail-payment-firewall")
+    );
+
+    // 3. Second identical run is 100% idempotent (unchanged, zero extra backups)
+    const second = await runFiderailCli([
+      "install",
+      "--target",
+      "all",
+      "--mode",
+      "remote",
+      "--dir",
+      projDir,
+      "--home",
+      homeDir,
+      "--json",
+    ]);
+    assert.equal(second.code, 0, second.stderr);
+    const secondJson = JSON.parse(second.stdout);
+    assert.ok(secondJson.actions.every((a) => a.status === "unchanged" && a.backupPath === null));
+
+    // 4. Switch claude + codex to stdio and back to remote (verifies [mcp_servers.fiderail.env] cleanup)
+    const stdioRes = await runFiderailCli([
+      "install",
+      "--target",
+      "claude,codex",
+      "--mode",
+      "stdio",
+      "--dir",
+      projDir,
+      "--home",
+      homeDir,
+      "--json",
+    ]);
+    assert.equal(stdioRes.code, 0, stdioRes.stderr);
+    const claudeStdio = JSON.parse(fs.readFileSync(path.join(projDir, ".mcp.json"), "utf8"));
+    assert.equal(claudeStdio.mcpServers.fiderail.env.FIDERAIL_HOST_MAX_SINGLE_USDC, "1.0");
+    assert.ok(
+      fs
+        .readFileSync(path.join(projDir, ".codex", "config.toml"), "utf8")
+        .includes("[mcp_servers.fiderail.env]")
+    );
+
+    const backRemote = await runFiderailCli([
+      "install",
+      "--target",
+      "codex",
+      "--mode",
+      "remote",
+      "--dir",
+      projDir,
+      "--home",
+      homeDir,
+      "--json",
+    ]);
+    assert.equal(backRemote.code, 0, backRemote.stderr);
+    const codexBack = fs.readFileSync(path.join(projDir, ".codex", "config.toml"), "utf8");
+    assert.ok(!codexBack.includes("[mcp_servers.fiderail.env]"));
+    assert.ok(codexBack.includes('url = "https://api.fiderail.com/mcp"'));
+
+    // 5. seller-init TS & Python (plus node --check validation & --force guard)
+    const sDry = await runFiderailCli(["seller-init", "--lang", "ts", "--dir", projDir, "--dry-run", "--json"]);
+    assert.equal(sDry.code, 0, sDry.stderr);
+    assert.equal(fs.existsSync(path.join(projDir, "fiderail-seller-guard.mjs")), false);
+
+    const sTs = await runFiderailCli(["seller-init", "--lang", "ts", "--dir", projDir, "--json"]);
+    assert.equal(sTs.code, 0, sTs.stderr);
+    const tsStarterPath = path.join(projDir, "fiderail-seller-guard.mjs");
+    assert.ok(fs.existsSync(tsStarterPath));
+    execFileSync(process.execPath, ["--check", tsStarterPath]);
+
+    // Modify and verify overwrite protection without --force, then --force
+    fs.appendFileSync(tsStarterPath, "\n// custom user edit\n");
+    const blockedOverwrite = await runFiderailCli(["seller-init", "--lang", "ts", "--dir", projDir]);
+    assert.notEqual(blockedOverwrite.code, 0);
+    const forcedOverwrite = await runFiderailCli(["seller-init", "--lang", "ts", "--dir", projDir, "--force", "--json"]);
+    assert.equal(forcedOverwrite.code, 0, forcedOverwrite.stderr);
+    assert.ok(JSON.parse(forcedOverwrite.stdout).action.backupPath);
+
+    // 6. check --api-url against mock HTTP /healthz + /mcp server
+    const mockSrv = http.createServer((req, res) => {
+      if (req.url === "/healthz") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            status: "ok",
+            version: FIDERAIL_MANIFEST.project.currentRelease,
+            priceUsdc: FIDERAIL_MANIFEST.pricing.meteredOracleUsdc,
+            storageMode: "sqlite+snapshot",
+            stateRootSigning: { enabled: true },
+            indexer: { base: {}, solana: {}, arbitrum: {}, polygon: {} },
+          })
+        );
+        return;
+      }
+      if (req.url === "/mcp" && req.method === "POST") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            result: { tools: [{ name: "check_agent_trust" }, { name: "preflight_payment_guard" }] },
+          })
+        );
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise((r) => mockSrv.listen(0, "127.0.0.1", r));
+    try {
+      const mockUrl = `http://127.0.0.1:${mockSrv.address().port}`;
+      const chk = await runFiderailCli(["check", "--api-url", mockUrl, "--json"]);
+      assert.equal(chk.code, 0, chk.stderr);
+      const chkJson = JSON.parse(chk.stdout);
+      assert.equal(chkJson.ok, true);
+      assert.equal(chkJson.serverVersion, FIDERAIL_MANIFEST.project.currentRelease);
+      assert.equal(chkJson.mcpToolCount, 2);
+      assert.deepEqual(chkJson.indexerChains, ["base", "solana", "arbitrum", "polygon"]);
+    } finally {
+      await new Promise((r) => mockSrv.close(r));
+    }
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });

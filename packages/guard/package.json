@@ -1,6 +1,6 @@
 {
   "name": "@fiderail/guard",
-  "version": "2.4.2",
+  "version": "2.4.3",
   "description": "Non-custodial buyer-side Guard-and-Pay x402 adapter with atomic budget holds, outbound secret scrubber, quote binding, circuit breaker, and SAR receipts.",
   "type": "module",
   "main": "./dist/index.js",
@@ -50,9 +50,9 @@
     "capability-mandate"
   ],
   "dependencies": {
-    "@fiderail/core": "2.4.2",
-    "@fiderail/spec": "2.4.2",
-    "@fiderail/zk-types": "2.4.2"
+    "@fiderail/core": "2.4.3",
+    "@fiderail/spec": "2.4.3",
+    "@fiderail/zk-types": "2.4.3"
   },
   "license": "Apache-2.0"
 }

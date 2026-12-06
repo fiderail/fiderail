@@ -1,6 +1,6 @@
 {
   "name": "@fiderail/spec",
-  "version": "2.4.2",
+  "version": "2.4.3",
   "description": "FideRail Single Source of Truth (SSOT) manifest, 4-chain x 2-stablecoin registry, CAIP-2 and address validators (runtime-agnostic, zero dependencies).",
   "type": "module",
   "main": "./dist/index.js",

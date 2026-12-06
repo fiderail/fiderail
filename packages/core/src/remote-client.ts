@@ -26,15 +26,21 @@ import type {
 
 export type RemoteOutagePolicy = "fail-closed" | "fail-open-micro";
 
+export type MaybePromise<T> = T | Promise<T>;
+
 export interface ExternalTrustCache {
-  getCachedTrust(chain: string, address: string, nowMs?: number): AgentTrustLookupResult | null;
+  getCachedTrust(
+    chain: string,
+    address: string,
+    nowMs?: number
+  ): MaybePromise<AgentTrustLookupResult | null>;
   setCachedTrust(
     chain: string,
     address: string,
     profile: AgentTrustLookupResult,
     ttlMs?: number,
     nowMs?: number
-  ): void;
+  ): MaybePromise<void>;
 }
 
 export interface RemoteTrustClientOptions {
@@ -153,7 +159,7 @@ export function createRemoteTrustClient(
       return { profile: freshMem.profile, stale: false, outageError: null };
     }
     if (externalCache) {
-      const extHit = externalCache.getCachedTrust(chain, normAddress, nowMs);
+      const extHit = await externalCache.getCachedTrust(chain, normAddress, nowMs);
       if (extHit) {
         setMemCache(key, extHit, nowMs);
         return { profile: extHit, stale: false, outageError: null };
@@ -166,7 +172,7 @@ export function createRemoteTrustClient(
       );
       setMemCache(key, remote, nowMs);
       if (externalCache && cacheTtlMs > 0) {
-        externalCache.setCachedTrust(chain, normAddress, remote, cacheTtlMs, nowMs);
+        await externalCache.setCachedTrust(chain, normAddress, remote, cacheTtlMs, nowMs);
       }
       return { profile: remote, stale: false, outageError: null };
     } catch (err: any) {

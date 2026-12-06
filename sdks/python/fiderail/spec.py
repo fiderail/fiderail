@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-SDK_VERSION = "2.4.2"
+SDK_VERSION = "2.4.3"
 API_BASE_URL = "https://api.fiderail.com"
 EUR_USD_DEFAULT_RATE = 1.08
 

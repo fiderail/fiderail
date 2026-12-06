@@ -102,6 +102,7 @@ test("Runtime purity and Open-Core boundary: zero node:* in pure packages and ze
     "packages/guard/package.json",
     "packages/seller/package.json",
     "apps/mcp/package.json",
+    "apps/cli/package.json",
   ]) {
     const pkg = JSON.parse(readRootFile(pkgPath));
     assert.equal(pkg.version, expectedVersion, `${pkgPath} version mismatch`);
@@ -113,9 +114,18 @@ test("Runtime purity and Open-Core boundary: zero node:* in pure packages and ze
     }
   }
 
+  const cliPkg = JSON.parse(readRootFile("apps/cli/package.json"));
+  assert.equal(cliPkg.bin?.fiderail, "dist/cli.js");
+  assert.equal(cliPkg.dependencies?.["@fiderail/db"], undefined);
+  assert.equal(cliPkg.dependencies?.["@fiderail/trust-engine"], undefined);
+
   const pyToml = readRootFile("sdks/python/pyproject.toml");
   assert.ok(pyToml.includes(`version = "${expectedVersion}"`));
   assert.ok(pyToml.includes('license = "Apache-2.0"'));
+  assert.ok(pyToml.includes('fiderail = "fiderail.cli:main"'));
+  const readmeMd = readRootFile("README.md");
+  assert.ok(readmeMd.includes("npx -y @fiderail/cli install"));
+  assert.ok(readmeMd.includes("pipx run fiderail install"));
   const pySpec = readRootFile("sdks/python/fiderail/spec.py");
   assert.ok(pySpec.includes(`SDK_VERSION = "${expectedVersion}"`));
 });

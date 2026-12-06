@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import base64
 import http.server
+import io
 import json
 import os
 import sys
 import tempfile
 import threading
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -21,7 +23,9 @@ if str(SDK_ROOT) not in sys.path:
 import fiderail  # noqa: E402
 from fiderail import (  # noqa: E402
     CHAIN_SPECS,
+    ExternalTrustCacheProtocol,
     FideRailClient,
+    SpendLedgerProtocol,
     SqliteSpendLedger,
     clamp_policy,
     compute_quote_digest,
@@ -31,6 +35,7 @@ from fiderail import (  # noqa: E402
     validate_mandate_chain,
     verify_salted_receipt_v2,
 )
+from fiderail.cli import main as cli_main, run_install, run_seller_init  # noqa: E402
 from fiderail.policy import serialize_body  # noqa: E402
 
 
@@ -601,6 +606,230 @@ class FideRailPythonSdkTests(unittest.TestCase):
             client.close()
             server.shutdown()
             server.server_close()
+
+    def test_10_custom_ledger_protocol_and_external_cache_injection(self) -> None:
+        base_ledger = SqliteSpendLedger(":memory:")
+        self.assertIsInstance(base_ledger, SpendLedgerProtocol)
+        self.assertIsInstance(base_ledger, ExternalTrustCacheProtocol)
+        base_ledger.close()
+
+        closed_called = {"count": 0}
+        cache_store = {}
+        good_addr = "0x7284d41b5b852f2bd4c99bdf95043d84452d299c"
+
+        class CustomLedger:
+            def get_spent_today_usdc(self) -> float:
+                return 9.8
+
+            def get_effective_spent_today_usdc(self) -> float:
+                return 9.8
+
+            def reserve_budget(self, amount_usdc: float, max_daily_usdc: float):
+                return {"ok": False, "reservationId": None, "effectiveSpentUsdc": 9.8}
+
+            def commit_reservation(self, reservation_id: str) -> float:
+                return 9.8
+
+            def release_reservation(self, reservation_id) -> bool:
+                return True
+
+            def check_idempotency(self, fingerprint: str, window_ms: int = 60000):
+                return {"isDuplicate": False, "secondsSinceLast": None}
+
+            def record_payment_fingerprint(self, fingerprint: str) -> None:
+                pass
+
+            def check_circuit_breaker(self, endpoint_key: str):
+                return {"open": False, "retryAfterSec": 0, "consecutiveFailures": 0, "lastStatus": None}
+
+            def record_endpoint_failure(self, endpoint_key: str, status=None, max_consecutive_failures: int = 3, cooldown_ms: int = 600000):
+                return {"opened": False, "consecutiveFailures": 0, "retryAfterSec": 0}
+
+            def record_endpoint_success(self, endpoint_key: str) -> None:
+                pass
+
+            def get_mandate_spent_usd(self, mandate_id: str) -> float:
+                return 0.0
+
+            def record_mandate_spend(self, mandate_id: str, amount_usd: float) -> float:
+                return 0.0
+
+            def revoke_mandate(self, mandate_id: str, reason: str = "REVOKED") -> None:
+                pass
+
+            def get_revoked_mandate_ids(self):
+                return set()
+
+            def close(self) -> None:
+                closed_called["count"] += 1
+
+        class CustomCache:
+            def get_cached_trust(self, chain: str, address: str):
+                return cache_store.get((chain, address.lower()))
+
+            def set_cached_trust(self, chain: str, address: str, profile, ttl_ms: int = 30000) -> None:
+                cache_store[(chain, address.lower())] = profile
+
+        custom_ledger = CustomLedger()
+        custom_cache = CustomCache()
+        self.assertIsInstance(custom_ledger, SpendLedgerProtocol)
+        self.assertIsInstance(custom_cache, ExternalTrustCacheProtocol)
+
+        cache_store[("base", good_addr)] = {
+            "found": True,
+            "chain": "base",
+            "address": good_addr,
+            "creditScore": 91,
+            "tier": "HIGH_TRUST",
+            "riskFlags": [],
+        }
+
+        client = FideRailClient("http://127.0.0.1:1", ledger=custom_ledger, external_cache=custom_cache)
+        try:
+            prof = client.get_trust("base", good_addr)
+            self.assertEqual(prof["creditScore"], 91)
+            blocked = client.preflight_guard(
+                chain="base", counterparty=good_addr, amount_usdc=0.5, policy={"maxDailyUsdc": 10.0}
+            )
+            self.assertEqual(blocked["decision"], "BLOCK")
+            self.assertTrue(any("EXCEEDS_DAILY_BUDGET" in r for r in blocked["reasons"]))
+        finally:
+            client.close()
+        # Externally owned pools/ledgers must NOT be closed by FideRailClient.close()
+        self.assertEqual(closed_called["count"], 0)
+
+    def test_11_python_cli_install_seller_init_and_check(self) -> None:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = cli_main(["--version"])
+        self.assertEqual(code, 0)
+        self.assertEqual(buf.getvalue().strip(), f"fiderail v{fiderail.SDK_VERSION}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "project"
+            home = Path(tmp) / "home"
+            proj.mkdir()
+            home.mkdir()
+
+            dry = run_install(
+                target="all",
+                mode="remote",
+                project_dir=str(proj),
+                home_dir=str(home),
+                dry_run=True,
+            )
+            self.assertTrue(dry["ok"])
+            self.assertTrue(dry["dryRun"])
+            self.assertFalse(dry["privateKeysTouched"])
+            self.assertFalse((proj / ".mcp.json").exists())
+
+            (proj / ".mcp.json").write_text(
+                json.dumps({"mcpServers": {"other": {"command": "python3"}}}) + "\n",
+                encoding="utf-8",
+            )
+            (proj / ".codex").mkdir()
+            (proj / ".codex" / "config.toml").write_text(
+                'model = "o3"\n\n[mcp_servers.other]\nurl = "https://example.invalid/mcp"\n',
+                encoding="utf-8",
+            )
+
+            first = run_install(
+                target="all",
+                mode="remote",
+                project_dir=str(proj),
+                home_dir=str(home),
+                dry_run=False,
+            )
+            claude_act = next(a for a in first["actions"] if a["target"] == "claude" and a["kind"] == "mcp_config")
+            self.assertEqual(claude_act["status"], "updated")
+            self.assertTrue(claude_act["backupPath"] and Path(claude_act["backupPath"]).exists())
+
+            merged = json.loads((proj / ".mcp.json").read_text(encoding="utf-8"))
+            self.assertEqual(merged["mcpServers"]["other"], {"command": "python3"})
+            self.assertEqual(merged["mcpServers"]["fiderail"]["type"], "http")
+
+            second = run_install(
+                target="all",
+                mode="remote",
+                project_dir=str(proj),
+                home_dir=str(home),
+                dry_run=False,
+            )
+            self.assertTrue(all(a["status"] == "unchanged" and a["backupPath"] is None for a in second["actions"]))
+
+            # Switch codex to stdio and back to remote
+            run_install(target="codex", mode="stdio", project_dir=str(proj), home_dir=str(home))
+            self.assertIn("[mcp_servers.fiderail.env]", (proj / ".codex" / "config.toml").read_text(encoding="utf-8"))
+            run_install(target="codex", mode="remote", project_dir=str(proj), home_dir=str(home))
+            codex_remote = (proj / ".codex" / "config.toml").read_text(encoding="utf-8")
+            self.assertNotIn("[mcp_servers.fiderail.env]", codex_remote)
+            self.assertIn("[mcp_servers.other]", codex_remote)
+
+            # seller-init py + ts parity and syntax check
+            py_res = run_seller_init(lang="py", project_dir=str(proj), chain="base")
+            self.assertEqual(py_res["action"]["status"], "created")
+            py_src = Path(py_res["action"]["path"]).read_text(encoding="utf-8")
+            compile(py_src, str(py_res["action"]["path"]), "exec")
+            with self.assertRaises(ValueError):
+                Path(py_res["action"]["path"]).write_text(py_src + "\n# dirty\n", encoding="utf-8")
+                run_seller_init(lang="py", project_dir=str(proj), chain="base")
+            forced = run_seller_init(lang="py", project_dir=str(proj), chain="base", force=True)
+            self.assertEqual(forced["action"]["status"], "updated")
+            self.assertTrue(forced["action"]["backupPath"])
+
+            # Mock /healthz + /mcp for `check` subcommand
+            class CheckHandler(http.server.BaseHTTPRequestHandler):
+                def log_message(self, format: str, *args) -> None:  # noqa: A002
+                    pass
+
+                def do_GET(self) -> None:
+                    if self.path == "/healthz":
+                        body = json.dumps(
+                            {
+                                "status": "ok",
+                                "version": fiderail.SDK_VERSION,
+                                "priceUsdc": 0.001,
+                                "storageMode": "sqlite+snapshot",
+                                "stateRootSigning": {"enabled": True},
+                                "indexer": {"base": {}, "solana": {}, "arbitrum": {}, "polygon": {}},
+                            }
+                        ).encode("utf-8")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.end_headers()
+                        self.wfile.write(body)
+                        return
+                    self.send_response(404)
+                    self.end_headers()
+
+                def do_POST(self) -> None:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    _ = self.rfile.read(length)
+                    if self.path == "/mcp":
+                        body = json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"tools": [{"name": "check_agent_trust"}]}}).encode("utf-8")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.end_headers()
+                        self.wfile.write(body)
+                        return
+                    self.send_response(404)
+                    self.end_headers()
+
+            srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), CheckHandler)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                chk_out = io.StringIO()
+                with redirect_stdout(chk_out):
+                    chk_code = cli_main(["check", "--api-url", f"http://127.0.0.1:{port}", "--json"])
+                self.assertEqual(chk_code, 0)
+                chk_json = json.loads(chk_out.getvalue())
+                self.assertTrue(chk_json["ok"])
+                self.assertEqual(chk_json["mcpToolCount"], 1)
+            finally:
+                srv.shutdown()
+                srv.server_close()
 
 
 if __name__ == "__main__":
