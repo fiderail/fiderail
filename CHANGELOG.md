@@ -4,13 +4,28 @@ All notable public Open-Core changes to FideRail are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-- **Authoritative Release**: `v2.4.1` ([`spec/fiderail.manifest.json`](spec/fiderail.manifest.json))
+- **Authoritative Release**: `v2.4.2` ([`spec/fiderail.manifest.json`](spec/fiderail.manifest.json))
 - **Primary Source (GitHub, Apache-2.0)**: `https://github.com/fiderail/fiderail`
 - **Mirror Repository (GitLab, Apache-2.0)**: `https://gitlab.com/fiderail/fiderail`
 
 ---
 
 ## [Unreleased]
+
+---
+
+## [2.4.2] - 2026-12-06
+
+### Changed & Fixed
+
+- **Overage HTTP 402 Rate Adjustment (`@fiderail/spec`)**:
+  - Reduced the automated HTTP `402` overage metering fee on `GET /v1/trust/{chain}/{address}` from `$0.002` to `$0.001 USDC / call` (`1000` atomic units).
+- **`fiderail-mcp` CLI Utility Flags (`@fiderail/mcp`)**:
+  - Added `--version` / `-v`, `--help` / `-h`, and `--check` (live connectivity self-check against `FIDERAIL_API_URL` `/healthz` and `/v1/agents`) while preserving pure `stdio` JSON-RPC 2.0 mode when invoked with no flags.
+- **Documentation & Example Accuracy**:
+  - Corrected MCP tool output field documentation in [`docs/05-mcp-tools-and-limits.md`](docs/05-mcp-tools-and-limits.md) to match live API responses (`metrics.*`, `services[]`, `policyApplied`, `trustProfile`, `agents[]`, `trustScore`).
+  - Fixed offline Merkle inclusion verification instructions in [`docs/04-operations.md`](docs/04-operations.md) to include the domain-separated `hashMerkleLeaf(hashTrustProfileLeaf(currentProfile))` wrapper and a runnable Node.js verification snippet.
+  - Updated [`examples/04-mcp-ide-integration/claude-code-mcp.json`](examples/04-mcp-ide-integration/claude-code-mcp.json) to use `npx -y @fiderail/mcp` instead of a placeholder local path, and updated [`packages/seller/README.md`](packages/seller/README.md) to document fail-closed proof verification defaults.
 
 ---
 

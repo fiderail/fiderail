@@ -114,7 +114,7 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
   project: {
     name: "FideRail",
     packageName: "fiderail",
-    currentRelease: "2.4.1",
+    currentRelease: "2.4.2",
     tagline:
       "Local-First Non-Custodial Payment Control Plane & Reliability Infrastructure for AI Agents",
     website: "https://fiderail.com",
@@ -421,10 +421,10 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
     publicFreeTier:
       "Permanent limited free tier on api.fiderail.com governed strictly by technical rate limits (120 req/min general API & /mcp, 6 req/min grader, 10 req/min telemetry) — zero account registration, zero entity or KYC discrimination, best-effort availability (no SLA).",
     overageMetering:
-      "Automated paid usage beyond free-tier quotas via HTTP 402 stablecoin settlement ($0.002 USDC/call on GET /v1/trust/{chain}/{address} when overage metering and a payment verifier are configured on the node; otherwise HTTP 429 with Retry-After) or prepaid high-throughput capacity — zero custody, zero percentage take rate on agent payments.",
+      "Automated paid usage beyond free-tier quotas via HTTP 402 stablecoin settlement ($0.001 USDC/call on GET /v1/trust/{chain}/{address} when overage metering and a payment verifier are configured on the node; otherwise HTTP 429 with Retry-After) or prepaid high-throughput capacity — zero custody, zero percentage take rate on agent payments.",
     enterpriseSupport:
       "Dedicated high-QPS throughput, real-time anomaly webhooks, and custom reliability data feeds via founder@fiderail.com (zero black-box score overrides or manual whitelisting).",
-    meteredOracleUsdc: 0.002,
+    meteredOracleUsdc: 0.001,
     meteredEndpoint: "/v1/trust/{chain}/{address}",
   },
   restEndpoints: [
@@ -501,7 +501,7 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
     {
       method: "GET",
       path: "/.well-known/fiderail-manifest.json",
-      summary: "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.1",
+      summary: "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.2",
       status: "ACTIVE",
     },
     {

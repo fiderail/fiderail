@@ -2,7 +2,7 @@
 
 > **SSOT Status**: Authoritative Specification  
 > **Machine Source**: [`spec/fiderail.manifest.json`](../spec/fiderail.manifest.json) (`schemaVersion: 1.0.0`)  
-> **Release**: `v2.4.1`
+> **Release**: `v2.4.2`
 
 ---
 
@@ -44,7 +44,21 @@ Any caller or auditor can verify a FideRail Cloud trust snapshot completely offl
 1. Fetch the active Ed25519 SPKI public keys from `GET https://api.fiderail.com/.well-known/fiderail-keys.json`.
 2. Fetch a counterparty's delta history and Merkle inclusion proof from `GET https://api.fiderail.com/v1/history/{chain}/{address}`.
 3. Verify the Ed25519 signature over the canonical payload `fiderail-state-root-v1:{epochId}:{merkleRoot}` against the public key matching `keyId`.
-4. Compute the canonical RFC 8785 JCS leaf hash with `hashTrustProfileLeaf(currentProfile)` (`@fiderail/core`) and verify inclusion against `latestStateRoot.merkleRoot` using `verifyMerkleInclusionProof(merkleProof)` (`@fiderail/core` / `@fiderail/zk-types`).
+4. Compute the canonical RFC 8785 JCS leaf hash with `hashTrustProfileLeaf(currentProfile)` (`@fiderail/core`), apply domain separation with `hashMerkleLeaf(...)` so `hashMerkleLeaf(hashTrustProfileLeaf(currentProfile)) === merkleProof.leafHash`, and verify inclusion against `latestStateRoot.merkleRoot` using `verifyMerkleInclusionProof(merkleProof)` (`@fiderail/core` / `@fiderail/zk-types`).
+
+```js
+import crypto from "node:crypto";
+import { hashMerkleLeaf, hashTrustProfileLeaf, verifyMerkleInclusionProof } from "@fiderail/core";
+
+const keysDoc = await fetch("https://api.fiderail.com/.well-known/fiderail-keys.json").then((r) => r.json());
+const hist = await fetch("https://api.fiderail.com/v1/history/base/0x7284d41b5b852f2bd4c99bdf95043d84452d299c").then((r) => r.json());
+const sr = hist.latestStateRoot;
+const payload = `fiderail-state-root-v1:${sr.epochId}:${sr.merkleRoot}`;
+const sigOk = crypto.verify(null, Buffer.from(payload, "utf8"), keysDoc.keys[0].publicKeyPem, Buffer.from(sr.signature, "base64"));
+const leafOk = hashMerkleLeaf(hashTrustProfileLeaf(hist.currentProfile)) === hist.merkleProof.leafHash;
+const proofOk = verifyMerkleInclusionProof(hist.merkleProof) && hist.merkleProof.merkleRoot === sr.merkleRoot;
+console.log({ sigOk, leafOk, proofOk });
+```
 
 ---
 
@@ -52,6 +66,6 @@ Any caller or auditor can verify a FideRail Cloud trust snapshot completely offl
 
 - Respect published public node rate limits (`120 req/min/IP` general API & `/mcp`, `6 req/min/IP` endpoint grader, `10 req/min/IP` L2 telemetry; see [05 · MCP Tools, Usage & Rate Limits](./05-mcp-tools-and-limits.md)).
 - Verify live node status and signing health at any time:
-  - `curl -sS https://api.fiderail.com/healthz` confirms `status: "ok"`, `version: "2.4.1"`, active `stateRootSigning.enabled: true`, and 4-chain sync status;
+  - `curl -sS https://api.fiderail.com/healthz` confirms `status: "ok"`, `version: "2.4.2"`, active `stateRootSigning.enabled: true`, and 4-chain sync status;
   - `curl -sS https://api.fiderail.com/.well-known/fiderail-keys.json` returns active Ed25519 SPKI public keys.
 - Teams needing dedicated high-QPS capacity or real-time anomaly webhooks beyond free-tier quotas can contact `founder@fiderail.com`.

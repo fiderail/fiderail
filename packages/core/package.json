@@ -1,6 +1,6 @@
 {
   "name": "@fiderail/core",
-  "version": "2.4.1",
+  "version": "2.4.2",
   "description": "Protocol-agnostic FideRail Control Plane kernel: PaymentIntent, Attenuated Capability Mandates, Firewall Policy, Secret Scrubber, Merkle verification, and RemoteTrustClient (runtime-agnostic, zero Node deps).",
   "type": "module",
   "main": "./dist/index.js",
@@ -46,8 +46,8 @@
     "x402"
   ],
   "dependencies": {
-    "@fiderail/spec": "2.4.1",
-    "@fiderail/zk-types": "2.4.1"
+    "@fiderail/spec": "2.4.2",
+    "@fiderail/zk-types": "2.4.2"
   },
   "license": "Apache-2.0"
 }

@@ -33,6 +33,14 @@ Add the local `stdio` server to your MCP client configuration (keys and edge spe
 
 Remote zero-install Streamable HTTP MCP (5 stateless tools) is also available at `https://api.fiderail.com/mcp`.
 
+### CLI Utility Flags
+
+```bash
+npx -y @fiderail/mcp --version   # Print fiderail-mcp version
+npx -y @fiderail/mcp --help      # Print stdio usage and FIDERAIL_* env vars
+npx -y @fiderail/mcp --check     # Run a live read-only check against FIDERAIL_API_URL (/healthz + /v1/agents)
+```
+
 ## Key Exports & Active Tools
 
 - **Programmatic Exports**: `createMcpJsonRpcHandler`, `createMcpToolHandler`, `loadHostPolicyFromEnv`, `negotiateProtocolVersion`, `MCP_TOOLS`, `REMOTE_MCP_TOOLS`, `SERVER_INFO`, `PROTOCOL_VERSION`, `SUPPORTED_PROTOCOL_VERSIONS`

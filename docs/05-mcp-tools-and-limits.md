@@ -2,7 +2,7 @@
 
 > **SSOT Status**: Authoritative Specification  
 > **Machine Source**: [`spec/fiderail.manifest.json`](../spec/fiderail.manifest.json) (`schemaVersion: 1.0.0`)  
-> **Release**: `v2.4.1`
+> **Release**: `v2.4.2`
 
 ---
 
@@ -54,7 +54,7 @@ Look up the cross-chain anti-sybil `trust-v2` score, confidence, dual HHI payer 
 }
 ```
 
-- **Key Output Fields**: `found`, `creditScore`, `tier`, `confidence`, `riskLevel`, `riskFlags`, `dataCoverage`, `payerHhi`, `volumeHhi`, `txCount`, `totalVolumeUsd`, `bazaarServices`, `liveness`, `modelHash`.
+- **Key Output Fields**: `found`, `chain`, `address`, `creditScore`, `confidence`, `confidenceLevel`, `riskLevel`, `tier`, `channels`, `metrics` (`hhi`, `txHhi`, `volumeHhi`, `txCount`, `totalUsd`, `totalUsdc`, `uniquePayers`), `dataCoverage`, `associatedCredit`, `riskFlags`, `bazaarListed`, `serviceSummary`, `livenessSummary`, `services[]`, `modelVersion`, `modelHash`.
 
 ---
 
@@ -91,7 +91,7 @@ Deterministic pre-flight payment firewall evaluating a planned stablecoin spend 
 }
 ```
 
-- **Key Output Fields**: `decision` (`ALLOW`, `WARN`, `BLOCK`), `reasons`, `creditScore`, `tier`, `remainingDailyBudgetUsdc`, `effectivePolicy`, `modelHash`.
+- **Key Output Fields**: `decision` (`ALLOW`, `WARN`, `BLOCK`), `chain`, `counterparty`, `amountUsdc`, `assetSymbol`, `remainingDailyBudgetUsdc`, `reasons`, `trustProfile` (nested profile containing `creditScore`, `tier`, `riskFlags`, `modelHash`), `policyApplied`.
 
 ---
 
@@ -125,7 +125,7 @@ Browse indexed x402 payee profiles across Base, Solana, Arbitrum, and Polygon so
 }
 ```
 
-- **Key Output Fields**: `count`, `items[]` (address, chain, `creditScore`, `tier`, `riskFlags`, `txCount`, `totalVolumeUsd`).
+- **Key Output Fields**: `count`, `totalMatched`, `offset`, `limit`, `hasMore`, `agents[]` (`address`, `chain`, `creditScore`, `tier`, `riskFlags`, `metrics.txCount`, `metrics.totalUsd`).
 
 ---
 
@@ -161,7 +161,7 @@ Search Coinbase CDP Bazaar, PayAI Discovery, and Open Bazaar capabilities joined
 }
 ```
 
-- **Key Output Fields**: `count`, `services[]` (`resourceUrl`, `serviceName`, `chain`, `priceUsdc`, `creditScore`, `livenessStatus`, `headerBytes`).
+- **Key Output Fields**: `count`, `totalMatched`, `totalEndpoints`, `groupedByPayee`, `services[]` (`resourceUrl`, `serviceName`, `chain`, `priceUsdc`, `trustScore`, `confidenceLevel`, `tier`, `livenessStatus`, `headerBytes`, `aiohttpSafe`).
 
 ---
 

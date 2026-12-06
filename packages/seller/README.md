@@ -22,6 +22,10 @@ const sellerGuard = createFideRailSellerGuard({
   payToBase: "0x7284d41b5b852f2bd4c99bdf95043d84452d299c",
   priceUsdc: 0.01,
   engine,
+  // Proof verification is strictly fail-closed by default:
+  facilitatorVerifyUrl: "https://x402.org/facilitator/verify",
+  // Or supply a custom callback: verifyPayment: async (proof, req) => verifyLocally(proof, req),
+  // For local mock testing without a verifier, explicitly set: allowUnverifiedProofForDev: true,
 });
 
 const server = http.createServer((req, res) => sellerGuard.handleRequest(req, res));

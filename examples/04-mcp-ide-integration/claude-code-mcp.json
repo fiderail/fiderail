@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "fiderail": {
-      "command": "node",
-      "args": ["/ABSOLUTE/PATH/TO/FideRail/apps/mcp/dist/server.js"],
+      "command": "npx",
+      "args": ["-y", "@fiderail/mcp"],
       "env": {
         "FIDERAIL_API_URL": "https://api.fiderail.com",
         "FIDERAIL_OUTAGE_POLICY": "fail-closed",

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * FideRail v2.4.1 Demo 01 — Non-Custodial TypeScript/Node Buyer Agent
+ * FideRail v2.4.2 Demo 01 — Non-Custodial TypeScript/Node Buyer Agent
  *
  * End-to-end demonstration using ONLY public Open-Core packages (zero private keys or cloud DB needed):
  *   1. Offline Ed25519 root mandate issuance -> strictly narrowed sub-agent delegation

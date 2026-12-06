@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FideRail v2.4.1 Demo 02 — Zero-Dependency Python Buyer Agent.
+"""FideRail v2.4.2 Demo 02 — Zero-Dependency Python Buyer Agent.
 
 Runs standalone on Python >= 3.9 stdlib with zero pip dependencies or private keys:
   1. Blocks outbound secret exfiltration

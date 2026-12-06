@@ -352,3 +352,86 @@ test("createFideRailSellerGuard enforces strict fail-closed payment proof verifi
     ]);
   }
 });
+
+test("fiderail-mcp CLI supports --version, --help, and --check without hanging", async () => {
+  const mcpBin = path.join(ROOT_DIR, "apps", "mcp", "dist", "server.js");
+
+  const runCli = (args, extraEnv = {}) =>
+    new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [mcpBin, ...args], {
+        env: { ...process.env, ...extraEnv },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (d) => (stdout += d.toString("utf8")));
+      child.stderr.on("data", (d) => (stderr += d.toString("utf8")));
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        reject(new Error(`fiderail-mcp ${args.join(" ")} timed out`));
+      }, 5000);
+      child.once("exit", (code) => {
+        clearTimeout(timer);
+        resolve({ code, stdout, stderr });
+      });
+    });
+
+  const ver = await runCli(["--version"]);
+  assert.equal(ver.code, 0);
+  assert.equal(ver.stdout.trim(), `fiderail-mcp v${FIDERAIL_MANIFEST.project.currentRelease}`);
+
+  const help = await runCli(["--help"]);
+  assert.equal(help.code, 0);
+  assert.ok(help.stdout.includes("--check"));
+  assert.ok(help.stdout.includes("FIDERAIL_API_URL"));
+
+  const mockCloud = http.createServer((req, res) => {
+    if (req.url === "/healthz") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          status: "ok",
+          version: FIDERAIL_MANIFEST.project.currentRelease,
+          priceUsdc: FIDERAIL_MANIFEST.pricing.meteredOracleUsdc,
+          stateRootSigning: { enabled: true },
+          dataset: { indexedPayees: { total: 42 } },
+        })
+      );
+      return;
+    }
+    if (req.url?.startsWith("/v1/agents")) {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          count: 1,
+          totalMatched: 42,
+          agents: [
+            {
+              chain: "base",
+              address: "0x7284d41b5b852f2bd4c99bdf95043d84452d299c",
+              creditScore: 100,
+              tier: "HIGH_TRUST",
+            },
+          ],
+        })
+      );
+      return;
+    }
+    res.writeHead(404, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "Not found" }));
+  });
+  await new Promise((r) => mockCloud.listen(0, "127.0.0.1", r));
+  const mockUrl = `http://127.0.0.1:${mockCloud.address().port}`;
+  try {
+    const chk = await runCli(["--check"], { FIDERAIL_API_URL: mockUrl });
+    assert.equal(chk.code, 0, chk.stderr);
+    const parsed = JSON.parse(chk.stdout);
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.serverVersion, FIDERAIL_MANIFEST.project.currentRelease);
+    assert.equal(parsed.priceUsdc, FIDERAIL_MANIFEST.pricing.meteredOracleUsdc);
+    assert.equal(parsed.indexedPayeesTotal, 42);
+    assert.equal(parsed.sampleAgent.tier, "HIGH_TRUST");
+  } finally {
+    await new Promise((r) => mockCloud.close(r));
+  }
+});

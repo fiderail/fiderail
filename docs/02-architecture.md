@@ -2,7 +2,7 @@
 
 > **SSOT Status**: Authoritative Specification  
 > **Machine Source**: [`spec/fiderail.manifest.json`](../spec/fiderail.manifest.json) (`schemaVersion: 1.0.0`)  
-> **Release**: `v2.4.1`
+> **Release**: `v2.4.2`
 
 ---
 
@@ -69,11 +69,11 @@ Implemented in [`packages/zk-types/src/index.ts`](../packages/zk-types/src/index
 
 - **RFC 8785 JCS**: Canonical JSON serialization paired with pure-TypeScript FIPS 180-4 SHA-256.
 - **Salted Causal Receipts (`fiderail-sar-v2`)**: 128-bit cryptographic salt, `taskId` + `parentReceiptHash` chaining, `eventTime` vs `recordedAt` separation, and server-side JCS verification + `receiptHash` replay deduplication.
-- **Ed25519-Signed Merkle `stateRoot`**: Deterministic binary SHA-256 Merkle root published per chain recomputation epoch, signed with `fiderail-state-root-v1:{epochId}:{merkleRoot}` and verifiable completely offline via `GET /.well-known/fiderail-keys.json`, `hashTrustProfileLeaf`, and `verifyMerkleInclusionProof`.
+- **Ed25519-Signed Merkle `stateRoot`**: Deterministic binary SHA-256 Merkle root published per chain recomputation epoch, signed with `fiderail-state-root-v1:{epochId}:{merkleRoot}` and verifiable completely offline via `GET /.well-known/fiderail-keys.json`, `hashTrustProfileLeaf`, `hashMerkleLeaf`, and `verifyMerkleInclusionProof`.
 
 ---
 
-## 3. Public Open-Core Package Layout (`v2.4.1`, `Apache-2.0`)
+## 3. Public Open-Core Package Layout (`v2.4.2`, `Apache-2.0`)
 
 - [`spec/fiderail.manifest.json`](../spec/fiderail.manifest.json) & [`packages/spec`](../packages/spec/src/index.ts): Machine-readable SSOT manifest, 4-chain x 2-stablecoin registry, CAIP-2 & address validators (zero Node deps).
 - [`packages/zk-types`](../packages/zk-types/src/index.ts): RFC 8785 JCS, pure SHA-256, `ProofEnvelope`, `fiderail-sar-v2`, and Merkle root / inclusion proof verifier (zero Node deps).

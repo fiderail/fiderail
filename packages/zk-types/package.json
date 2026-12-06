@@ -1,6 +1,6 @@
 {
   "name": "@fiderail/zk-types",
-  "version": "2.4.1",
+  "version": "2.4.2",
   "description": "Deterministic cryptographic primitives: RFC 8785 JCS canonicalization, pure SHA-256, ProofEnvelope, fiderail-sar-v2 salted causal receipts, and Merkle stateRoot commitments (zero dependencies).",
   "type": "module",
   "main": "./dist/index.js",
