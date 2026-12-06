@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fiderail"
-version = "2.4.0"
+version = "2.4.1"
 description = "Non-custodial AI Agent payment control plane, pre-flight firewall, anti-sybil cloud client, and concurrent SQLite edge ledger (zero dependencies)."
 readme = "README.md"
 license = "Apache-2.0"

@@ -1,6 +1,6 @@
 # FideRail — Local-First Non-Custodial Payment Control Plane & Reliability Infrastructure for AI Agents
 
-> **Release**: `v2.4.0` | **License**: [`Apache-2.0`](./LICENSE) · [`NOTICE`](./NOTICE) · [`TRADEMARK.md`](./TRADEMARK.md)  
+> **Release**: `v2.4.1` | **License**: [`Apache-2.0`](./LICENSE) · [`NOTICE`](./NOTICE) · [`TRADEMARK.md`](./TRADEMARK.md)  
 > **Live Portal & Grader**: [https://fiderail.com](https://fiderail.com)  
 > **REST API & Streamable HTTP MCP**: [https://api.fiderail.com](https://api.fiderail.com)  
 > **Source Repositories**: **GitHub (Primary)** [https://github.com/fiderail/fiderail](https://github.com/fiderail/fiderail) · **GitLab (Mirror)** [https://gitlab.com/fiderail/fiderail](https://gitlab.com/fiderail/fiderail)  
@@ -30,7 +30,7 @@ Six fixed boundaries are enforced in [`spec/fiderail.manifest.json`](./spec/fide
 
 ---
 
-## Capabilities in `v2.4.0`
+## Capabilities in `v2.4.1`
 
 - **Local-First Edge Guardrails & Attenuated Delegation (`packages/guard`, `packages/core`, `sdks/python`, `apps/mcp`)**:
   - Concurrent SQLite WAL atomic budget holds (`BEGIN IMMEDIATE` two-phase reservations), immutable `clampPolicy` host guardrails, 60s idempotency, HTTP 5xx circuit breakers, transient disconnect proof recovery, and Quote-to-Pay cryptographic digest binding (`computeQuoteDigest`).
@@ -153,8 +153,8 @@ verdict = client.preflight_guard(chain="base", counterparty="0x7284d41b5b852f2bd
 | `POST /v1/telemetry/delivery` | L2 post-payment delivery telemetry (`fiderail-sar-v2` required, deduplicated, unverified negative claims quarantined) |
 | `POST /mcp` | Remote Streamable HTTP MCP (JSON-RPC 2.0) endpoint exposing the 5 stateless FideRail tools (`2025-06-18` / `2025-03-26` / `2024-11-05`) |
 | `GET /.well-known/fiderail-keys.json` | Public Ed25519 verification keys (`keyId` + SPKI PEM) for independently verifying Merkle `stateRoot` signatures |
-| `GET /.well-known/fiderail-manifest.json` | Machine-readable Single Source of Truth (SSOT) manifest for FideRail `v2.4.0` |
-| `GET /reports/1m-audit` | Self-hosted stratified 1M+ On-Chain Agent Payments Audit Report (HTML & raw Markdown `/reports/1m-audit.md`) |
+| `GET /.well-known/fiderail-manifest.json` | Machine-readable Single Source of Truth (SSOT) manifest for FideRail `v2.4.1` |
+| `GET /reports/1m-audit` | Published stratified 1M+ On-Chain Agent Payments Audit Report (HTML & raw Markdown `/reports/1m-audit.md`) |
 
 ---
 
@@ -164,7 +164,7 @@ Every authoritative specification is enforced by `npm test`:
 
 - [`spec/fiderail.manifest.json`](./spec/fiderail.manifest.json) — Machine-readable SSOT (synced 1:1 with `@fiderail/spec`)
 - [`docs/01-scope-and-boundaries.md`](./docs/01-scope-and-boundaries.md) — Scope, six constitutional boundaries, Open-Core split, and locked 4-chain x 2-stablecoin matrix
-- [`docs/02-architecture.md`](./docs/02-architecture.md) — Hybrid Option-C control plane, protocol-agnostic edge core, attenuated delegation chain, and cryptographic primitives
+- [`docs/02-architecture.md`](./docs/02-architecture.md) — Hybrid Edge-Cloud control plane, protocol-agnostic edge core, attenuated delegation chain, and cryptographic primitives
 - [`docs/03-trust-model.md`](./docs/03-trust-model.md) — Trust intelligence contract, risk flag taxonomy, tier semantics, and offline cryptographic verifiability
 - [`docs/04-operations.md`](./docs/04-operations.md) — Edge operations, immutable policy clamping, outage degradation, and offline Ed25519 Merkle verification guide
 - [`docs/05-mcp-tools-and-limits.md`](./docs/05-mcp-tools-and-limits.md) — MCP tools parameter reference, remote vs local availability, rate limits, and error codes (`https://fiderail.com/docs/mcp`)

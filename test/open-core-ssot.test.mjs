@@ -17,6 +17,7 @@ function readRootFile(relPath) {
 
 function collectAllFiles() {
   const roots = [
+    ".github",
     "README.md",
     "CHANGELOG.md",
     "SECURITY.md",
@@ -59,8 +60,9 @@ function collectAllFiles() {
 test("Open-Core SSOT manifest equals @fiderail/spec and omits proprietary scoring weights", () => {
   const jsonManifest = JSON.parse(readRootFile("spec/fiderail.manifest.json"));
   assert.deepEqual(FIDERAIL_MANIFEST, jsonManifest);
-  assert.equal(jsonManifest.project.currentRelease, "2.4.0");
+  assert.ok(/^\d+\.\d+\.\d+$/.test(jsonManifest.project.currentRelease));
   assert.equal(jsonManifest.project.license, "Apache-2.0");
+  assert.equal(jsonManifest.architecture.controlPlaneModel, "HYBRID_EDGE_CLOUD");
   assert.equal(jsonManifest.scoring.deploymentModel, "PROPRIETARY_CLOUD_VERIFIABLE_OUTPUT");
   assert.equal(jsonManifest.scoring.legacyBaseline, undefined);
   assert.equal(jsonManifest.scoring.activeModel.halfLifeDays, undefined);
@@ -123,9 +125,12 @@ test("Public Open-Core hygiene: zero CJK, strictly 2 public emails, and zero pri
   const emailRe = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
   const allowedEmails = new Set(["founder@fiderail.com", "security@fiderail.com"]);
   const forbiddenPatterns = [
+    /@fiderail\/trust-engine/,
     /@fiderail\/db/,
     /@fiderail\/indexer/,
     /@fiderail\/api/,
+    /fiderail-cloud/i,
+    /cloud\//,
     /halfLifeDays/,
     /under24hMaxScore/,
     /isolatedPayerWeight/,
@@ -138,6 +143,8 @@ test("Public Open-Core hygiene: zero CJK, strictly 2 public emails, and zero pri
     /\bNoir\b/,
     /\bUltraHonk\b/i,
     /\broadmap\b/i,
+    /\bOption[-_ ]?C\b/i,
+    /\bHYBRID_C\b/,
   ];
 
   const files = collectAllFiles();

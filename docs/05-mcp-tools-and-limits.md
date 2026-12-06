@@ -2,7 +2,7 @@
 
 > **SSOT Status**: Authoritative Specification  
 > **Machine Source**: [`spec/fiderail.manifest.json`](../spec/fiderail.manifest.json) (`schemaVersion: 1.0.0`)  
-> **Release**: `v2.4.0`
+> **Release**: `v2.4.1`
 
 ---
 
@@ -218,7 +218,7 @@ The public hosted node (`https://api.fiderail.com`) runs on a best-effort commun
 
 | Scope | Limit / Rule | Notes |
 |---|---|---|
-| General REST & MCP (`POST /mcp`, `/v1/*`) | `120 req/min` per IP | Sliding 60s window across general API & MCP calls |
+| General REST & MCP (`POST /mcp`, `/v1/*`) | `120 req/min` per IP | Sliding 60s window across general API & MCP calls (`POST /mcp` charged per JSON-RPC batch item) |
 | Endpoint Diagnostics (`diagnose_x402_endpoint` & `POST /v1/diagnose`) | `6 req/min` per IP + global concurrency cap `4` | Shared bucket between REST grader and remote MCP |
 | Open Bazaar `autoRegister` (`POST /v1/diagnose`) | `5 registrations / host / 24h` | Prevents directory spam on voluntary listing |
 | L2 Delivery Telemetry (`POST /v1/telemetry/delivery`) | `10 req/min` per IP | `fiderail-sar-v2` required + `receiptHash` deduplication; unverified negative claims quarantined |
@@ -232,7 +232,8 @@ The public hosted node (`https://api.fiderail.com`) runs on a best-effort commun
 | HTTP Status | JSON-RPC Code | Meaning & Resolution |
 |---|---|---|
 | `413` | N/A | Request JSON body exceeds `64 KB`. Reduce payload or split calls. |
-| `429` | `-32029` | Per-IP rate limit (`120/min` general or `6/min` diagnose) or concurrency cap (`4`) exceeded. Wait for the `Retry-After` header seconds. |
+| `429` | `-32029` | Per-IP rate limit (`120/min` general, charged per batch item, or `6/min` diagnose) or concurrency cap (`4`) exceeded. Wait for the `Retry-After` header seconds. |
+| `402` | N/A | Payment Required when `x402Enforce` is enabled (or `GET /v1/trust` overage metering is triggered with a configured verifier). Submit a verified `X-PAYMENT` / `PAYMENT-SIGNATURE` header. |
 | `405` | N/A | `GET /mcp` is not supported on this stateless server. Use `POST /mcp` (`DELETE /mcp` returns `204`). |
 | `200` / `400` | `-32600` | Invalid JSON-RPC payload, empty batch, batch `> 5` requests, or `> 1` `diagnose_x402_endpoint` call in a batch. |
 | `200` | `isError: true` | Tool-level validation failure (e.g., invalid URL encoding/method, or calling `guarded_x402_fetch` on remote `/mcp`). |

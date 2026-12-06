@@ -4,7 +4,7 @@
   "project": {
     "name": "FideRail",
     "packageName": "fiderail",
-    "currentRelease": "2.4.0",
+    "currentRelease": "2.4.1",
     "tagline": "Local-First Non-Custodial Payment Control Plane & Reliability Infrastructure for AI Agents",
     "website": "https://fiderail.com",
     "apiBaseUrl": "https://api.fiderail.com",
@@ -53,7 +53,7 @@
     }
   ],
   "architecture": {
-    "controlPlaneModel": "HYBRID_C",
+    "controlPlaneModel": "HYBRID_EDGE_CLOUD",
     "corePipeline": [
       "PaymentIntent",
       "AttenuatedMandateVerification",
@@ -259,13 +259,18 @@
         },
         "MICRO_PING_ONLY": {
           "severity": "MEDIUM",
-          "tier": "LOW_HISTORY",
-          "description": "Predominantly trivial micro-ping stablecoin activity"
+          "tier": "ADVISORY_PENALTY",
+          "description": "Predominantly trivial micro-ping stablecoin activity (excluded from Tier 4 organic commerce aggregates)"
         },
         "NON_X402_WHALE_FLOW": {
           "severity": "MEDIUM",
           "tier": "MODERATE_TRUST",
           "description": "High-value non-x402 transfer pattern outside verified facilitator channels"
+        },
+        "NEW_WALLET_MATURITY_CAP": {
+          "severity": "MEDIUM",
+          "tier": "MODERATE_TRUST",
+          "description": "Score maturity cap applied to newly observed wallets with short on-chain history (excluded from Tier 4 organic commerce aggregates)"
         }
       }
     }
@@ -273,7 +278,7 @@
   "pricing": {
     "openSourceSdk": "Apache-2.0 open-source protocol and local deterministic Edge Guard SDK (@fiderail/guard, @fiderail/core, @fiderail/seller, @fiderail/spec, @fiderail/zk-types, @fiderail/mcp, Python fiderail) — $0 forever. Unrestricted integration and modification for individuals, enterprises, and AI agents; trademark impersonation and unapproved reselling or rebranded redistribution of FideRail cloud intelligence are prohibited.",
     "publicFreeTier": "Permanent limited free tier on api.fiderail.com governed strictly by technical rate limits (120 req/min general API & /mcp, 6 req/min grader, 10 req/min telemetry) — zero account registration, zero entity or KYC discrimination, best-effort availability (no SLA).",
-    "overageMetering": "Automated paid usage beyond free-tier quotas via HTTP 402 stablecoin settlement ($0.002 USDC/call on GET /v1/trust/{chain}/{address} when enabled) or prepaid high-throughput capacity — zero custody, zero percentage take rate on agent payments.",
+    "overageMetering": "Automated paid usage beyond free-tier quotas via HTTP 402 stablecoin settlement ($0.002 USDC/call on GET /v1/trust/{chain}/{address} when overage metering and a payment verifier are configured on the node; otherwise HTTP 429 with Retry-After) or prepaid high-throughput capacity — zero custody, zero percentage take rate on agent payments.",
     "enterpriseSupport": "Dedicated high-QPS throughput, real-time anomaly webhooks, and custom reliability data feeds via founder@fiderail.com (zero black-box score overrides or manual whitelisting).",
     "meteredOracleUsdc": 0.002,
     "meteredEndpoint": "/v1/trust/{chain}/{address}"
@@ -288,18 +293,18 @@
     { "method": "POST", "path": "/v1/diagnose", "summary": "Zero-payment x402 endpoint diagnostic grader & Open Bazaar self-submission", "status": "ACTIVE" },
     { "method": "POST", "path": "/v1/trust-provider/before-settle", "summary": "x402#2299 Trust-Provider onBeforeSettle behavioral risk hook", "status": "ACTIVE" },
     { "method": "POST", "path": "/v1/telemetry/delivery", "summary": "Report L2 post-payment delivery telemetry (fiderail-sar-v2 required, deduplicated, unverified negative claims quarantined)", "status": "ACTIVE" },
-    { "method": "POST", "path": "/mcp", "summary": "Remote Streamable HTTP MCP (JSON-RPC 2.0) endpoint exposing all FideRail trust, pre-flight firewall, and diagnostic tools", "status": "ACTIVE" },
+    { "method": "POST", "path": "/mcp", "summary": "Remote Streamable HTTP MCP (JSON-RPC 2.0) endpoint exposing the 5 stateless FideRail trust, pre-flight firewall, service discovery, and diagnostic tools (guarded_x402_fetch stays local stdio-only)", "status": "ACTIVE" },
     { "method": "GET", "path": "/.well-known/fiderail-keys.json", "summary": "Public Ed25519 verification keys and canonical signing format for Merkle stateRoot commitments", "status": "ACTIVE" },
-    { "method": "GET", "path": "/.well-known/fiderail-manifest.json", "summary": "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.0", "status": "ACTIVE" },
-    { "method": "GET", "path": "/reports/1m-audit", "summary": "Self-hosted stratified 1M+ On-Chain Agent Payments Audit Report (HTML/Markdown)", "status": "ACTIVE" }
+    { "method": "GET", "path": "/.well-known/fiderail-manifest.json", "summary": "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.1", "status": "ACTIVE" },
+    { "method": "GET", "path": "/reports/1m-audit", "summary": "Published stratified 1M+ On-Chain Agent Payments Audit Report (HTML/Markdown)", "status": "ACTIVE" }
   ],
   "mcpTools": [
-    { "name": "check_agent_trust", "status": "ACTIVE" },
-    { "name": "preflight_payment_guard", "status": "ACTIVE" },
-    { "name": "list_audited_agents", "status": "ACTIVE" },
-    { "name": "discover_trusted_services", "status": "ACTIVE" },
-    { "name": "guarded_x402_fetch", "status": "ACTIVE" },
-    { "name": "diagnose_x402_endpoint", "status": "ACTIVE" }
+    { "name": "check_agent_trust", "status": "ACTIVE", "transports": ["stdio", "streamable-http"] },
+    { "name": "preflight_payment_guard", "status": "ACTIVE", "transports": ["stdio", "streamable-http"] },
+    { "name": "list_audited_agents", "status": "ACTIVE", "transports": ["stdio", "streamable-http"] },
+    { "name": "discover_trusted_services", "status": "ACTIVE", "transports": ["stdio", "streamable-http"] },
+    { "name": "guarded_x402_fetch", "status": "ACTIVE", "transports": ["stdio"] },
+    { "name": "diagnose_x402_endpoint", "status": "ACTIVE", "transports": ["stdio", "streamable-http"] }
   ],
   "canonicalDocs": [
     "README.md",

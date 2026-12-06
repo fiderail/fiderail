@@ -2,7 +2,7 @@
 
 > **SSOT Status**: Authoritative Specification  
 > **Machine Source**: [`spec/fiderail.manifest.json`](../spec/fiderail.manifest.json) (`schemaVersion: 1.0.0`)  
-> **Release**: `v2.4.0`
+> **Release**: `v2.4.1`
 
 ---
 
@@ -32,6 +32,8 @@ When integrating `@fiderail/guard`, `@fiderail/mcp`, or Python `fiderail` in pro
    - Set `onOutage: "fail-closed"` for strict protection during network outages, or `"fail-open-micro"` only when micro-probes within `allowUnknownMaxUsdc` are acceptable offline.
 4. **Key Isolation**:
    - Keep wallet private keys, session keys, and API tokens strictly outside LLM prompt context. Treat `scanOutboundSecrets()` as an accidental-leakage safety net, not an adversarial sandbox.
+5. **Anonymous L2 Delivery Telemetry (Opt-Out)**:
+   - `@fiderail/guard` and Python `fiderail` submit anonymous salted `fiderail-sar-v2` delivery telemetry (`POST /v1/telemetry/delivery`) by default when connected to FideRail Cloud, containing only cryptographic hashes, HTTP status codes, and latency metrics (never request bodies, caller identities, or private keys). Disable locally at any time by passing `telemetryOptOut: true` (TypeScript) or `telemetry_opt_out=True` (Python).
 
 ---
 
@@ -50,6 +52,6 @@ Any caller or auditor can verify a FideRail Cloud trust snapshot completely offl
 
 - Respect published public node rate limits (`120 req/min/IP` general API & `/mcp`, `6 req/min/IP` endpoint grader, `10 req/min/IP` L2 telemetry; see [05 · MCP Tools, Usage & Rate Limits](./05-mcp-tools-and-limits.md)).
 - Verify live node status and signing health at any time:
-  - `curl -sS https://api.fiderail.com/healthz` confirms `status: "ok"`, `version: "2.4.0"`, active `stateRootSigning.enabled: true`, and 4-chain sync status;
+  - `curl -sS https://api.fiderail.com/healthz` confirms `status: "ok"`, `version: "2.4.1"`, active `stateRootSigning.enabled: true`, and 4-chain sync status;
   - `curl -sS https://api.fiderail.com/.well-known/fiderail-keys.json` returns active Ed25519 SPKI public keys.
 - Teams needing dedicated high-QPS capacity or real-time anomaly webhooks beyond free-tier quotas can contact `founder@fiderail.com`.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * FideRail v2.4.0 Demo 03 — x402 Seller API with x402#2299 Trust-Provider Hook
+ * FideRail v2.4.1 Demo 03 — x402 Seller API with x402#2299 Trust-Provider Hook
  *
  * Demonstrates using ONLY public Open-Core packages:
  *   1. Compliant HTTP 402 resource server (compact < 8KB PAYMENT-REQUIRED header check)

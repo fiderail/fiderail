@@ -50,9 +50,9 @@ export interface RemoteTrustClientOptions {
 }
 
 /**
- * Runtime-agnostic (zero `node:*`) Hybrid Option-C Cloud Intelligence Client.
+ * Runtime-agnostic (zero `node:*`) Hybrid Edge-Cloud Intelligence Client.
  *
- * Connects directly to `api.fiderail.com` (or any self-hosted FideRail API) with:
+ * Connects directly to `api.fiderail.com` (or a custom FideRail-compatible API endpoint) with:
  * - Local TTL cache (+ optional persistent SQLite edge cache)
  * - Stale-cache grace window & explicit outage degradation (`fail-closed` vs `fail-open-micro`)
  * - 100% local deterministic evaluation of private spending caps, blocklists, allowlists,
@@ -307,6 +307,7 @@ export function createRemoteTrustClient(
     }
     if (opts.minTrustScore !== undefined) qs.set("minTrustScore", String(opts.minTrustScore));
     if (opts.excludeFlagged !== undefined) qs.set("excludeFlagged", String(Boolean(opts.excludeFlagged)));
+    if (opts.groupByPayee !== undefined) qs.set("groupByPayee", String(Boolean(opts.groupByPayee)));
     if (opts.offset !== undefined) qs.set("offset", String(opts.offset));
     if (opts.limit !== undefined) qs.set("limit", String(opts.limit));
     return fetchJson<any>(`/v1/services?${qs.toString()}`);

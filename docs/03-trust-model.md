@@ -2,7 +2,7 @@
 
 > **SSOT Status**: Authoritative Specification  
 > **Machine Source**: [`spec/fiderail.manifest.json`](../spec/fiderail.manifest.json) (`schemaVersion: 1.0.0`)  
-> **Release**: `v2.4.0` | **Active Model**: `trust-v2` (`PROPRIETARY_CLOUD_VERIFIABLE_OUTPUT`)
+> **Release**: `v2.4.1` | **Active Model**: `trust-v2` (`PROPRIETARY_CLOUD_VERIFIABLE_OUTPUT`)
 
 ---
 
@@ -38,8 +38,9 @@ Counterparty profiles on Base, Solana, Arbitrum, and Polygon are evaluated acros
 | `SINGLE_PAYER_CONCENTRATED` | `HIGH` | `FLAGGED_CONCENTRATED` | Extreme payer or volume concentration from a dominant source |
 | `ISOLATED_PAYER_FARM` | `HIGH` | `FLAGGED_FARM` | Cluster of single-target isolated payers exhibiting sybil farm topology |
 | `BEHAVIOR_DRIFT` | `HIGH` | `MODERATE_TRUST` (cap) | Abrupt ticket-size escalation relative to established historical baseline |
-| `MICRO_PING_ONLY` | `MEDIUM` | `LOW_HISTORY` | Predominantly trivial micro-ping stablecoin activity |
+| `MICRO_PING_ONLY` | `MEDIUM` | `ADVISORY_PENALTY` (score penalty) | Predominantly trivial micro-ping stablecoin activity (excluded from Tier 4 organic commerce aggregates) |
 | `NON_X402_WHALE_FLOW` | `MEDIUM` | `MODERATE_TRUST` (cap) | High-value non-x402 transfer pattern outside verified facilitator channels |
+| `NEW_WALLET_MATURITY_CAP` | `MEDIUM` | `MODERATE_TRUST` (cap) | Score maturity cap applied to newly observed wallets with short on-chain history (excluded from Tier 4 organic commerce aggregates) |
 
 ### 3.2 Tier Classification & Default Firewall Gate
 - `FLAGGED_LOOP`, `FLAGGED_CONCENTRATED`, `FLAGGED_FARM`: Deterministic sybil-flagged tiers strictly below the default firewall gate (`defaultFirewallPassScore: 40`).
@@ -55,6 +56,7 @@ Counterparty profiles on Base, Solana, Arbitrum, and Polygon are evaluated acros
 - **Independent `confidence` (`0–1` + `LOW` / `MEDIUM` / `HIGH`)**: Reflects observation span, effective buyer diversity, and sample size separately from raw score.
 - **Delta Audit Trail & Offline Merkle Proof (`GET /v1/history/{chain}/{address}`)**: Returns score transitions alongside the chain's latest Ed25519-signed Merkle `stateRoot` and an inclusion `merkleProof` verifiable offline via `hashTrustProfileLeaf` and `verifyMerkleInclusionProof` in `@fiderail/core`.
 - **Isolated `ASSOCIATED_CREDIT`**: Parent-to-child cold-start endorsements remain strictly isolated in `associatedCredit` (never mutating `creditScore`) and revoke automatically on child sybil flags.
+- **ERC-8004 Identity Metadata (Informational Only)**: Profiles on Base expose `erc8004Registered` (and `/healthz` reports `erc8004Owners`) as read-only on-chain registry metadata; ERC-8004 ownership never mutates `creditScore`.
 
 ---
 

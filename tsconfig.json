@@ -1,23 +1,11 @@
 {
   "files": [],
   "references": [
-    {
-      "path": "./packages/spec"
-    },
-    {
-      "path": "./packages/zk-types"
-    },
-    {
-      "path": "./packages/core"
-    },
-    {
-      "path": "./packages/guard"
-    },
-    {
-      "path": "./packages/seller"
-    },
-    {
-      "path": "./apps/mcp"
-    }
+    { "path": "./packages/spec" },
+    { "path": "./packages/zk-types" },
+    { "path": "./packages/core" },
+    { "path": "./packages/guard" },
+    { "path": "./packages/seller" },
+    { "path": "./apps/mcp" }
   ]
 }

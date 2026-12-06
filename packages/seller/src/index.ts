@@ -225,6 +225,7 @@ export interface SellerGuardOptions {
   engine?: TrustEngine | null;
   facilitatorVerifyUrl?: string | null;
   verifyPayment?: ((proof: string, req: http.IncomingMessage) => Promise<boolean> | boolean) | null;
+  allowUnverifiedProofForDev?: boolean;
   blockFlaggedBuyers?: boolean;
   minBuyerTrustScore?: number;
   fetchImpl?: typeof globalThis.fetch;
@@ -248,6 +249,7 @@ export function createFideRailSellerGuard({
   engine = null,
   facilitatorVerifyUrl = null,
   verifyPayment = null,
+  allowUnverifiedProofForDev = false,
   blockFlaggedBuyers = true,
   minBuyerTrustScore = 0,
   fetchImpl = globalThis.fetch,
@@ -309,8 +311,12 @@ export function createFideRailSellerGuard({
   }
 
   async function verifyProof(proof: string, req: http.IncomingMessage): Promise<boolean> {
+    const trimmed = typeof proof === "string" ? proof.trim() : "";
+    if (!trimmed || Buffer.byteLength(trimmed, "utf8") > 8192) {
+      return false;
+    }
     if (typeof verifyPayment === "function") {
-      return Boolean(await verifyPayment(proof, req));
+      return Boolean(await verifyPayment(trimmed, req));
     }
     if (facilitatorVerifyUrl) {
       const res = await fetchImpl(facilitatorVerifyUrl, {
@@ -318,16 +324,16 @@ export function createFideRailSellerGuard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           x402Version: 2,
-          paymentHeader: proof,
+          paymentHeader: trimmed,
           accepts: buildAccepts(),
         }),
         signal: AbortSignal.timeout(10000),
       });
       if (!res.ok) return false;
       const data = (await res.json().catch(() => ({}))) as Record<string, any>;
-      return Boolean(data.isValid ?? data.valid ?? true);
+      return data.isValid === true || data.valid === true;
     }
-    return Boolean(proof && String(proof).trim().length > 0);
+    return Boolean(allowUnverifiedProofForDev && trimmed.length > 0);
   }
 
   async function handleRequest(

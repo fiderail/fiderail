@@ -1,0 +1,46 @@
+name: FideRail Open-Core CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: fiderail-oss-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-open-core:
+    name: Build, Test & Run Open-Source Demos
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install workspace dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build and run TypeScript, Node & Python tests
+        run: npm test
+
+      - name: Run open-source buyer & seller demos
+        run: |
+          npm run demo:buyer:ts
+          npm run demo:buyer:py
+          npm run demo:seller

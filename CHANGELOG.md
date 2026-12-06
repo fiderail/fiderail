@@ -4,13 +4,27 @@ All notable public Open-Core changes to FideRail are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-- **Authoritative Release**: `v2.4.0` ([`spec/fiderail.manifest.json`](spec/fiderail.manifest.json))
+- **Authoritative Release**: `v2.4.1` ([`spec/fiderail.manifest.json`](spec/fiderail.manifest.json))
 - **Primary Source (GitHub, Apache-2.0)**: `https://github.com/fiderail/fiderail`
 - **Mirror Repository (GitLab, Apache-2.0)**: `https://gitlab.com/fiderail/fiderail`
 
 ---
 
 ## [Unreleased]
+
+---
+
+## [2.4.1] - 2026-12-06
+
+### Security & Changed
+
+- **Fail-Closed Seller Verification (`@fiderail/seller`)**:
+  - `createFideRailSellerGuard` now enforces strict fail-closed payment proof verification by default when no `verifyPayment` callback or `facilitatorVerifyUrl` is provided (requiring explicit `allowUnverifiedProofForDev: true` for unverified local mock testing) and strictly checks `data.isValid === true || data.valid === true` on remote facilitator verification responses.
+- **Repository Contract & Rate-Limit Documentation Sync**:
+  - Added optional `listCapabilityAddresses(chain)` to `FideRailRepository` in `@fiderail/core` so capability address lookups avoid pagination truncation.
+  - Updated [`docs/05-mcp-tools-and-limits.md`](docs/05-mcp-tools-and-limits.md) to document per-JSON-RPC-batch-item rate limiting on `POST /mcp` and HTTP `402` challenge behavior when `x402Enforce` is enabled.
+- **Open-Core CI Workflow**:
+  - Added GitHub Actions CI (`.github/workflows/ci.yml`) running clean TypeScript builds, Node & Python test suites, and all three open-source demos.
 
 ---
 

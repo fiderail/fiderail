@@ -22,7 +22,7 @@ Please include reproduction steps, affected files or endpoints, and potential im
 Because FideRail enforces **zero manual score overrides**, maintainers will not manually whitelist a wallet or edit its score. However, if you believe a counterparty classification, endpoint grade, or deterministic edge guardrail contains a software bug:
 
 1. Verify the endpoint locally with `POST /v1/diagnose` (or `diagnose_x402_endpoint`) and inspect the returned `GET /v1/history/{chain}/{address}` Merkle inclusion proof and `/.well-known/fiderail-keys.json` signature;
-2. Submit a reproducible technical report to **`security@fiderail.com`** (or open a public issue on [GitHub Issues](https://github.com/fiderail/fiderail/issues) or [GitLab Issues](https://gitlab.com/fiderail/fiderail/-/issues)) containing chain, address, and verifiable transaction/endpoint evidence so any verified flaw can be corrected uniformly for the entire network.
+2. Submit a reproducible technical report to **`security@fiderail.com`** (or open a public issue on [GitHub Issues](https://github.com/fiderail/fiderail/issues); mirror repository: [GitLab](https://gitlab.com/fiderail/fiderail)) containing chain, address, and verifiable transaction/endpoint evidence so any verified flaw can be corrected uniformly for the entire network.
 
 ## Outbound Secret Scrubber Threat Model
 `scanOutboundSecrets()` (enabled by default in `@fiderail/guard` and Python `guarded_x402_request`) uses deterministic regular expressions to catch **accidental plaintext leakage** of common credential formats (API keys, PEM private keys, JWTs, and labeled seed phrases) in outbound URLs, headers, and request bodies before transmission.

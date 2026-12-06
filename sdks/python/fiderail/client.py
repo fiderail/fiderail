@@ -1,4 +1,4 @@
-"""Hybrid Option-C Python client for FideRail Cloud Intelligence + Local Edge Firewall."""
+"""Hybrid Edge-Cloud Python client for FideRail Cloud Intelligence + Local Edge Firewall."""
 
 from __future__ import annotations
 
@@ -94,7 +94,7 @@ def parse_x402_challenge(headers: Dict[str, str], body_obj: Optional[Dict[str, A
 
 
 class FideRailClient:
-    """Zero-dependency Python client implementing FideRail Hybrid Option-C Control Plane."""
+    """Zero-dependency Python client implementing FideRail Hybrid Edge-Cloud Control Plane."""
 
     def __init__(
         self,

@@ -28,7 +28,7 @@ import {
   issueRootMandate,
   verifySignedMandateChain,
 } from "@fiderail/guard";
-import { createTrustProviderHook } from "@fiderail/seller";
+import { createFideRailSellerGuard, createTrustProviderHook } from "@fiderail/seller";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
@@ -265,4 +265,90 @@ test("Edge guardrails, offline Merkle verification, mandates, seller hook, and s
     responseBody: JSON.stringify({ ok: true }),
   });
   assert.equal(verifySaltedDeliveryReceiptV2(sar).valid, true);
+});
+
+test("createFideRailSellerGuard enforces strict fail-closed payment proof verification by default", async () => {
+  const payTo = "0x333333333333333333333333333333333333c001";
+  const failClosedGuard = createFideRailSellerGuard({ payToBase: payTo, priceUsdc: 0.01 });
+
+  let verifierServer = null;
+  let verifierPayload = { isValid: false };
+  verifierServer = http.createServer((_req, res) => {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(verifierPayload));
+  });
+  await new Promise((r) => verifierServer.listen(0, "127.0.0.1", r));
+  const verifierUrl = `http://127.0.0.1:${verifierServer.address().port}`;
+
+  const facGuard = createFideRailSellerGuard({
+    payToBase: payTo,
+    priceUsdc: 0.01,
+    facilitatorVerifyUrl: verifierUrl,
+  });
+  const devGuard = createFideRailSellerGuard({
+    payToBase: payTo,
+    priceUsdc: 0.01,
+    allowUnverifiedProofForDev: true,
+  });
+  const customGuard = createFideRailSellerGuard({
+    payToBase: payTo,
+    priceUsdc: 0.01,
+    verifyPayment: (proof) => proof === "ok-signature",
+  });
+
+  const sClosed = http.createServer((req, res) => void failClosedGuard.handleRequest(req, res));
+  const sFac = http.createServer((req, res) => void facGuard.handleRequest(req, res));
+  const sDev = http.createServer((req, res) => void devGuard.handleRequest(req, res));
+  const sCustom = http.createServer((req, res) => void customGuard.handleRequest(req, res));
+
+  await Promise.all([
+    new Promise((r) => sClosed.listen(0, "127.0.0.1", r)),
+    new Promise((r) => sFac.listen(0, "127.0.0.1", r)),
+    new Promise((r) => sDev.listen(0, "127.0.0.1", r)),
+    new Promise((r) => sCustom.listen(0, "127.0.0.1", r)),
+  ]);
+
+  try {
+    // 1. Default fail-closed rejects arbitrary non-empty X-PAYMENT
+    const r1 = await fetch(`http://127.0.0.1:${sClosed.address().port}/paid`, {
+      headers: { "X-PAYMENT": "1" },
+    });
+    assert.equal(r1.status, 402);
+
+    // 2. Empty object `{}` from facilitatorVerifyUrl must NOT fail open
+    verifierPayload = {};
+    const r2 = await fetch(`http://127.0.0.1:${sFac.address().port}/paid`, {
+      headers: { "X-PAYMENT": "some-proof" },
+    });
+    assert.equal(r2.status, 402);
+
+    verifierPayload = { isValid: true };
+    const r3 = await fetch(`http://127.0.0.1:${sFac.address().port}/paid`, {
+      headers: { "X-PAYMENT": "some-proof" },
+    });
+    assert.equal(r3.status, 200);
+
+    // 3. Explicit dev flag and custom verifier allow expected proofs
+    const r4 = await fetch(`http://127.0.0.1:${sDev.address().port}/paid`, {
+      headers: { "X-PAYMENT": "dev-mock" },
+    });
+    assert.equal(r4.status, 200);
+
+    const r5 = await fetch(`http://127.0.0.1:${sCustom.address().port}/paid`, {
+      headers: { "X-PAYMENT": "wrong" },
+    });
+    assert.equal(r5.status, 402);
+    const r6 = await fetch(`http://127.0.0.1:${sCustom.address().port}/paid`, {
+      headers: { "X-PAYMENT": "ok-signature" },
+    });
+    assert.equal(r6.status, 200);
+  } finally {
+    await Promise.all([
+      new Promise((r) => verifierServer.close(r)),
+      new Promise((r) => sClosed.close(r)),
+      new Promise((r) => sFac.close(r)),
+      new Promise((r) => sDev.close(r)),
+      new Promise((r) => sCustom.close(r)),
+    ]);
+  }
 });

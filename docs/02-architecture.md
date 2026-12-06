@@ -2,11 +2,11 @@
 
 > **SSOT Status**: Authoritative Specification  
 > **Machine Source**: [`spec/fiderail.manifest.json`](../spec/fiderail.manifest.json) (`schemaVersion: 1.0.0`)  
-> **Release**: `v2.4.0`
+> **Release**: `v2.4.1`
 
 ---
 
-## 1. Hybrid Control Plane Architecture (Option C · Open-Core)
+## 1. Hybrid Edge-Cloud Control Plane Architecture (Open-Core)
 
 FideRail separates **Apache-2.0 open-source deterministic edge enforcement** from **proprietary FideRail Cloud anti-sybil intelligence** so agents evaluate spending caps and cryptographic mandates locally in microseconds while consuming cryptographically signed counterparty reliability data over HTTP or MCP:
 
@@ -73,7 +73,7 @@ Implemented in [`packages/zk-types/src/index.ts`](../packages/zk-types/src/index
 
 ---
 
-## 3. Public Open-Core Package Layout (`v2.4.0`, `Apache-2.0`)
+## 3. Public Open-Core Package Layout (`v2.4.1`, `Apache-2.0`)
 
 - [`spec/fiderail.manifest.json`](../spec/fiderail.manifest.json) & [`packages/spec`](../packages/spec/src/index.ts): Machine-readable SSOT manifest, 4-chain x 2-stablecoin registry, CAIP-2 & address validators (zero Node deps).
 - [`packages/zk-types`](../packages/zk-types/src/index.ts): RFC 8785 JCS, pure SHA-256, `ProofEnvelope`, `fiderail-sar-v2`, and Merkle root / inclusion proof verifier (zero Node deps).

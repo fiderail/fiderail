@@ -40,6 +40,7 @@ export interface RestEndpointSpec {
 export interface McpToolSpec {
   readonly name: string;
   readonly status: "ACTIVE";
+  readonly transports: readonly ("stdio" | "streamable-http")[];
 }
 
 export interface RiskFlagContractSpec {
@@ -113,7 +114,7 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
   project: {
     name: "FideRail",
     packageName: "fiderail",
-    currentRelease: "2.4.0",
+    currentRelease: "2.4.1",
     tagline:
       "Local-First Non-Custodial Payment Control Plane & Reliability Infrastructure for AI Agents",
     website: "https://fiderail.com",
@@ -163,7 +164,7 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
     },
   ],
   architecture: {
-    controlPlaneModel: "HYBRID_C",
+    controlPlaneModel: "HYBRID_EDGE_CLOUD",
     corePipeline: [
       "PaymentIntent",
       "AttenuatedMandateVerification",
@@ -396,13 +397,20 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
         },
         MICRO_PING_ONLY: {
           severity: "MEDIUM",
-          tier: "LOW_HISTORY",
-          description: "Predominantly trivial micro-ping stablecoin activity",
+          tier: "ADVISORY_PENALTY",
+          description:
+            "Predominantly trivial micro-ping stablecoin activity (excluded from Tier 4 organic commerce aggregates)",
         },
         NON_X402_WHALE_FLOW: {
           severity: "MEDIUM",
           tier: "MODERATE_TRUST",
           description: "High-value non-x402 transfer pattern outside verified facilitator channels",
+        },
+        NEW_WALLET_MATURITY_CAP: {
+          severity: "MEDIUM",
+          tier: "MODERATE_TRUST",
+          description:
+            "Score maturity cap applied to newly observed wallets with short on-chain history (excluded from Tier 4 organic commerce aggregates)",
         },
       },
     },
@@ -413,7 +421,7 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
     publicFreeTier:
       "Permanent limited free tier on api.fiderail.com governed strictly by technical rate limits (120 req/min general API & /mcp, 6 req/min grader, 10 req/min telemetry) — zero account registration, zero entity or KYC discrimination, best-effort availability (no SLA).",
     overageMetering:
-      "Automated paid usage beyond free-tier quotas via HTTP 402 stablecoin settlement ($0.002 USDC/call on GET /v1/trust/{chain}/{address} when enabled) or prepaid high-throughput capacity — zero custody, zero percentage take rate on agent payments.",
+      "Automated paid usage beyond free-tier quotas via HTTP 402 stablecoin settlement ($0.002 USDC/call on GET /v1/trust/{chain}/{address} when overage metering and a payment verifier are configured on the node; otherwise HTTP 429 with Retry-After) or prepaid high-throughput capacity — zero custody, zero percentage take rate on agent payments.",
     enterpriseSupport:
       "Dedicated high-QPS throughput, real-time anomaly webhooks, and custom reliability data feeds via founder@fiderail.com (zero black-box score overrides or manual whitelisting).",
     meteredOracleUsdc: 0.002,
@@ -480,7 +488,7 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
       method: "POST",
       path: "/mcp",
       summary:
-        "Remote Streamable HTTP MCP (JSON-RPC 2.0) endpoint exposing all FideRail trust, pre-flight firewall, and diagnostic tools",
+        "Remote Streamable HTTP MCP (JSON-RPC 2.0) endpoint exposing the 5 stateless FideRail trust, pre-flight firewall, service discovery, and diagnostic tools (guarded_x402_fetch stays local stdio-only)",
       status: "ACTIVE",
     },
     {
@@ -493,23 +501,23 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
     {
       method: "GET",
       path: "/.well-known/fiderail-manifest.json",
-      summary: "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.0",
+      summary: "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.1",
       status: "ACTIVE",
     },
     {
       method: "GET",
       path: "/reports/1m-audit",
-      summary: "Self-hosted stratified 1M+ On-Chain Agent Payments Audit Report (HTML/Markdown)",
+      summary: "Published stratified 1M+ On-Chain Agent Payments Audit Report (HTML/Markdown)",
       status: "ACTIVE",
     },
   ],
   mcpTools: [
-    { name: "check_agent_trust", status: "ACTIVE" },
-    { name: "preflight_payment_guard", status: "ACTIVE" },
-    { name: "list_audited_agents", status: "ACTIVE" },
-    { name: "discover_trusted_services", status: "ACTIVE" },
-    { name: "guarded_x402_fetch", status: "ACTIVE" },
-    { name: "diagnose_x402_endpoint", status: "ACTIVE" },
+    { name: "check_agent_trust", status: "ACTIVE", transports: ["stdio", "streamable-http"] },
+    { name: "preflight_payment_guard", status: "ACTIVE", transports: ["stdio", "streamable-http"] },
+    { name: "list_audited_agents", status: "ACTIVE", transports: ["stdio", "streamable-http"] },
+    { name: "discover_trusted_services", status: "ACTIVE", transports: ["stdio", "streamable-http"] },
+    { name: "guarded_x402_fetch", status: "ACTIVE", transports: ["stdio"] },
+    { name: "diagnose_x402_endpoint", status: "ACTIVE", transports: ["stdio", "streamable-http"] },
   ],
   canonicalDocs: [
     "README.md",

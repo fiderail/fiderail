@@ -525,6 +525,7 @@ export interface FideRailRepository {
     keys: ReadonlyArray<{ chain: ChainKey; address: string }>
   ): Promise<Map<string, ServiceSummary>>;
   searchCapabilities(query?: SearchCapabilitiesQuery): Promise<ServiceCapability[]>;
+  listCapabilityAddresses?(chain: ChainKey): Promise<string[]>;
   recordLivenessProbe(input: RecordLivenessProbeInput): Promise<void>;
   recordDeliveryTelemetry(
     input: RecordDeliveryTelemetryInput
@@ -547,6 +548,9 @@ export interface FideRailRepository {
     }
   ): Promise<{ profileCount: number; stateRoot: TrustStateRootCommitment }>;
   getProfile(chain: ChainKey, address: string): Promise<AgentTrustProfile | null>;
+  getProfilesForAddresses?(
+    keys: ReadonlyArray<{ chain: ChainKey; address: string }>
+  ): Promise<Map<string, AgentTrustProfile>>;
   listProfiles(query?: ListProfilesQuery): Promise<ListProfilesResult>;
   listChainProfiles?(chain: ChainKey): Promise<AgentTrustProfile[]>;
   getPayerActivity?(chain: ChainKey, address: string): Promise<PayerActivitySummary | null>;
@@ -626,11 +630,14 @@ export interface TrustEngine {
     maxPriceUsdc?: number | null;
     minTrustScore?: number;
     excludeFlagged?: boolean;
+    groupByPayee?: boolean;
     offset?: number;
     limit?: number;
   }): Promise<{
     count: number;
     totalMatched: number;
+    totalEndpoints?: number;
+    groupedByPayee?: boolean;
     offset: number;
     limit: number;
     hasMore: boolean;
