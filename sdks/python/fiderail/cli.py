@@ -37,7 +37,7 @@ Use FideRail's MCP tools **before** authorizing any autonomous AI Agent stableco
    - If the verdict is **`BLOCK`** (e.g. `RECIPROCAL_LOOP_DETECTED`, `ISOLATED_PAYER_FARM_ABOVE_CAP`, `SINGLE_PAYER_CONCENTRATED_ABOVE_CAP`, or budget cap exceeded), abort payment immediately.
    - If the verdict is **`WARN`** (e.g. `BEHAVIOR_DRIFT_DETECTED`, `NON_X402_WHALE_FLOW`, or `UNKNOWN_COUNTERPARTY_MICRO_ALLOWED`), verify the endpoint and respect micro caps.
 2. **Grade New x402 Endpoints Free**: Call `diagnose_x402_endpoint` before integrating a new paid HTTP API to check HTTP 402 compliance, 8 KB aiohttp / 16 KB Node header safety (`x402#3803`), and price drift.
-3. **Discover Verified Services**: Use `discover_trusted_services` with `excludeFlagged: true` to find live, audited x402 services ranked by `trust-v2` score and L1/L2 liveness.
+3. **Discover Verified Services**: Use `discover_trusted_services` with `excludeFlagged: true` to find live, audited x402 services ranked by `trust-v3` score and L1/L2 liveness.
 4. **Never Bypass Host Policy**: Respect immutable host-clamped limits (`maxSingleTxUsdc`, `maxDailyUsdc`, `allowedAssets`) and never transmit API keys, private keys, or PII in outbound requests.
 """
 
@@ -61,6 +61,8 @@ _VALUE_FLAGS = {
     "max-price",
     "limit",
     "method",
+    "url",
+    "trusted-seeds",
 }
 
 _TOML_TABLE_RE = re.compile(r"^\s*\[([^\[\]]+)\]\s*(?:#.*)?$")
@@ -641,7 +643,7 @@ def _print_help() -> None:
         "  fiderail install [options]                 Configure AI IDE MCP + anti-drain SKILL.md (alias: init)",
         "  fiderail seller-init [options]             Generate non-custodial x402 before-settle starter",
         "  fiderail check [--api-url URL]             Verify /healthz + remote MCP tools/list (alias: health)",
-        "  fiderail trust <chain> <address>           Fetch anti-sybil trust-v2 profile",
+        "  fiderail trust <chain> <address>           Fetch anti-sybil trust-v3 profile",
         "  fiderail preflight <chain> <addr> <amount> Run pre-flight payment firewall evaluation",
         "  fiderail services [options]                Search audited x402 services directory",
         "  fiderail diagnose <url> [--method GET|POST] Grade x402 endpoint A-F (free)",
@@ -768,28 +770,44 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         try:
             if cmd == "trust":
                 if len(positionals) < 3:
-                    raise ValueError("Usage: fiderail trust <chain> <address> [--api-url URL] [--json]")
-                profile = client.get_trust(positionals[1], positionals[2])
+                    raise ValueError(
+                        "Usage: fiderail trust <chain> <address> [--url URL] [--trusted-seeds A,B] [--api-url URL] [--json]"
+                    )
+                url_flag = _get_str_flag(flags, "url")
+                seeds_flag = _get_str_flag(flags, "trusted-seeds")
+                profile = client.get_trust(
+                    positionals[1],
+                    positionals[2],
+                    resource_url=url_flag,
+                    trusted_seeds=seeds_flag,
+                )
                 if as_json:
                     sys.stdout.write(json.dumps(profile, indent=2) + "\n")
                 else:
                     flags_str = ", ".join(profile.get("riskFlags") or []) or "none"
-                    sys.stdout.write(
-                        "\n".join(
-                            [
-                                f"{profile['chain']}:{profile['address']}",
-                                f"  Found: {profile.get('found')} · Score: {profile.get('creditScore') if profile.get('creditScore') is not None else 'N/A'} · Tier: {profile.get('tier')} · Risk: {profile.get('riskLevel')} · Confidence: {profile.get('confidenceLevel')} ({profile.get('confidence')})",
-                                f"  Flags: {flags_str}",
-                                "",
-                            ]
+                    out_lines = [
+                        f"{profile['chain']}:{profile['address']}",
+                        f"  Found: {profile.get('found')} · Score: {profile.get('creditScore') if profile.get('creditScore') is not None else 'N/A'} · Tier: {profile.get('tier')} · Risk: {profile.get('riskLevel')} · Confidence: {profile.get('confidenceLevel')} ({profile.get('confidence')})",
+                        f"  Flags: {flags_str}",
+                    ]
+                    pt = profile.get("personalizedTrust")
+                    if isinstance(pt, dict):
+                        out_lines.append(
+                            f"  Personalized Trust: score={pt.get('personalizedScore')} ({pt.get('personalizedTier')}) · hhiExempt={pt.get('hhiExemptionApplied')} · reason={pt.get('reason')}"
                         )
-                    )
+                    pts = profile.get("payToStability")
+                    if isinstance(pts, dict) and pts.get("status") not in (None, "UNKNOWN"):
+                        pts_flags = ", ".join(pts.get("flags") or [])
+                        suffix = f" ({pts_flags})" if pts_flags else ""
+                        out_lines.append(f"  PayTo Stability: {pts.get('status')}{suffix}")
+                    out_lines.append("")
+                    sys.stdout.write("\n".join(out_lines))
                 return 0
 
             if cmd == "preflight":
                 if len(positionals) < 4:
                     raise ValueError(
-                        "Usage: fiderail preflight <chain> <counterparty> <amountUsdc> [--min-score N] [--max-single N] [--max-daily N] [--allow-unknown-max N] [--json]"
+                        "Usage: fiderail preflight <chain> <counterparty> <amountUsdc> [--url URL] [--trusted-seeds A,B] [--min-score N] [--max-single N] [--max-daily N] [--allow-unknown-max N] [--json]"
                     )
                 policy: Dict[str, Any] = {}
                 for flag_key, pol_key in (
@@ -802,27 +820,33 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     if val is not None:
                         policy[pol_key] = val
                 spent_today = _get_float_flag(flags, "spent-today") or 0.0
+                url_flag = _get_str_flag(flags, "url")
+                seeds_flag = _get_str_flag(flags, "trusted-seeds")
                 verdict = client.preflight_guard(
                     chain=positionals[1],
                     counterparty=positionals[2],
                     amount_usdc=float(positionals[3]),
                     spent_today_usdc=spent_today,
+                    resource_url=url_flag,
+                    trusted_seeds=seeds_flag,
                     policy=policy,
                 )
                 if as_json:
                     sys.stdout.write(json.dumps(verdict, indent=2) + "\n")
                 else:
                     tp = verdict.get("trustProfile") or {}
-                    sys.stdout.write(
-                        "\n".join(
-                            [
-                                f"Decision: {verdict['decision']} · {verdict['chain']}:{verdict['counterparty']} (${verdict['amountUsdc']} USDC)",
-                                f"  Reasons: {' | '.join(verdict.get('reasons') or [])}",
-                                f"  Counterparty Score: {tp.get('creditScore') if tp.get('creditScore') is not None else 'N/A'} ({tp.get('tier') or 'UNVERIFIED'}) · Remaining Daily Budget: ${verdict.get('remainingDailyBudgetUsdc')}",
-                                "",
-                            ]
-                        )
-                    )
+                    out_lines = [
+                        f"Decision: {verdict['decision']} · {verdict['chain']}:{verdict['counterparty']} (${verdict['amountUsdc']} USDC)",
+                        f"  Reasons: {' | '.join(verdict.get('reasons') or [])}",
+                        f"  Counterparty Score: {tp.get('creditScore') if tp.get('creditScore') is not None else 'N/A'} ({tp.get('tier') or 'UNVERIFIED'}) · Remaining Daily Budget: ${verdict.get('remainingDailyBudgetUsdc')}",
+                    ]
+                    pts = verdict.get("payToStability")
+                    if isinstance(pts, dict) and pts.get("status") not in (None, "UNKNOWN"):
+                        pts_flags = ", ".join(pts.get("flags") or [])
+                        suffix = f" ({pts_flags})" if pts_flags else ""
+                        out_lines.append(f"  PayTo Stability: {pts.get('status')}{suffix}")
+                    out_lines.append("")
+                    sys.stdout.write("\n".join(out_lines))
                 return 0
 
             if cmd == "services":

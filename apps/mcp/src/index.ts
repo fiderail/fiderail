@@ -49,6 +49,11 @@ export function loadHostPolicyFromEnv(env: NodeJS.ProcessEnv = process.env): Fir
   if (env.FIDERAIL_HOST_BLOCK_LOOPS === "true") {
     host.blockLoops = true;
   }
+  if (env.FIDERAIL_HOST_TRUSTED_SEEDS) {
+    host.trustedSeeds = env.FIDERAIL_HOST_TRUSTED_SEEDS.split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
   return host;
 }
 
@@ -72,6 +77,16 @@ export const MCP_TOOLS = [
           type: "string",
           description: "Counterparty wallet address (0x... on EVM chains or Base58 pubkey on Solana).",
         },
+        resourceUrl: {
+          type: "string",
+          description: "Optional x402 endpoint URL for endpoint-to-payTo drift and cross-region hijack verification.",
+        },
+        trustedSeeds: {
+          type: "array",
+          items: { type: "string" },
+          maxItems: 10,
+          description: "Optional 2-5 established service provider addresses trusted by the buyer for personalized trust-graph scoring.",
+        },
       },
       required: ["chain", "address"],
     },
@@ -91,6 +106,16 @@ export const MCP_TOOLS = [
         counterparty: { type: "string", description: "Recipient agent/API wallet address." },
         amountUsdc: { type: "number", description: "Requested payment amount in USD/USDC (e.g. 0.05)." },
         spentTodayUsdc: { type: "number", description: "Optional cumulative USD already spent today (default 0)." },
+        resourceUrl: {
+          type: "string",
+          description: "Optional x402 endpoint URL for endpoint-to-payTo drift and cross-region hijack verification.",
+        },
+        trustedSeeds: {
+          type: "array",
+          items: { type: "string" },
+          maxItems: 10,
+          description: "Optional 2-5 established service provider addresses trusted by the buyer for personalized trust-graph scoring (clamped by host policy if configured).",
+        },
         maxSingleTxUsdc: { type: "number", description: "Optional single-transaction hard cap (default 1.0)." },
         maxDailyUsdc: { type: "number", description: "Optional daily budget hard cap (default 10.0)." },
         minTrustScore: { type: "number", description: "Optional minimum required trust score 0-100 (default 40)." },
@@ -167,6 +192,54 @@ const MCP_DANGEROUS_INPUT_CHARS_RE =
   /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/;
 const MCP_DANGEROUS_ENCODED_URL_RE = /%(?:00|0a|0d)/i;
 
+function parseOptionalMcpResourceUrl(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  if (typeof raw !== "string") {
+    throw new Error("resourceUrl must be a string.");
+  }
+  const trimmed = raw.trim();
+  if (
+    trimmed.length > MCP_MAX_URL_LENGTH ||
+    MCP_DANGEROUS_INPUT_CHARS_RE.test(trimmed) ||
+    MCP_DANGEROUS_ENCODED_URL_RE.test(trimmed)
+  ) {
+    throw new Error("resourceUrl contains disallowed encoding or exceeds length limit.");
+  }
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(trimmed);
+  } catch {
+    throw new Error("resourceUrl must be a valid http(s) URL.");
+  }
+  if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+    throw new Error("resourceUrl must use http or https.");
+  }
+  return trimmed;
+}
+
+function parseOptionalMcpTrustedSeeds(raw: unknown): string[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) {
+    throw new Error("trustedSeeds must be an array of wallet address strings.");
+  }
+  if (raw.length > 10) {
+    throw new Error("At most 10 trustedSeeds addresses may be specified.");
+  }
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") {
+      throw new Error("trustedSeeds entries must be strings.");
+    }
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    if (MCP_DANGEROUS_INPUT_CHARS_RE.test(trimmed) || trimmed.length > 128) {
+      throw new Error("trustedSeeds contains invalid characters or length.");
+    }
+    out.push(trimmed);
+  }
+  return out;
+}
+
 export function createMcpToolHandler({
   engine,
   spendLedger = createSpendLedger(":memory:"),
@@ -188,13 +261,36 @@ export function createMcpToolHandler({
 }) {
   return async function handleToolCall(name: string, args: Record<string, any> = {}) {
     if (name === "check_agent_trust") {
-      return await engine.getAgentTrust(args.chain, args.address);
+      const resourceUrl = parseOptionalMcpResourceUrl(args.resourceUrl);
+      const rawSeeds = parseOptionalMcpTrustedSeeds(args.trustedSeeds);
+      const policy =
+        Object.keys(hostPolicy).length > 0
+          ? clampPolicy(hostPolicy, rawSeeds ? { trustedSeeds: rawSeeds } : {})
+          : rawSeeds
+            ? { trustedSeeds: rawSeeds }
+            : {};
+      const effectiveSeeds = policy.trustedSeeds && policy.trustedSeeds.length > 0
+        ? policy.trustedSeeds
+        : undefined;
+      return await engine.getAgentTrust(
+        args.chain,
+        args.address,
+        resourceUrl || effectiveSeeds
+          ? {
+              ...(resourceUrl ? { resourceUrl } : {}),
+              ...(effectiveSeeds ? { trustedSeeds: effectiveSeeds } : {}),
+            }
+          : undefined
+      );
     }
     if (name === "preflight_payment_guard") {
       const callerPolicy: FirewallPolicy = {};
       if (args.maxSingleTxUsdc !== undefined) callerPolicy.maxSingleTxUsdc = args.maxSingleTxUsdc;
       if (args.maxDailyUsdc !== undefined) callerPolicy.maxDailyUsdc = args.maxDailyUsdc;
       if (args.minTrustScore !== undefined) callerPolicy.minTrustScore = args.minTrustScore;
+      const rawSeeds = parseOptionalMcpTrustedSeeds(args.trustedSeeds);
+      if (rawSeeds !== undefined) callerPolicy.trustedSeeds = rawSeeds;
+      const resourceUrl = parseOptionalMcpResourceUrl(args.resourceUrl);
       const policy =
         Object.keys(hostPolicy).length > 0 ? clampPolicy(hostPolicy, callerPolicy) : callerPolicy;
       return await engine.preflightPaymentGuard({
@@ -202,6 +298,10 @@ export function createMcpToolHandler({
         counterparty: args.counterparty,
         amountUsdc: args.amountUsdc,
         spentTodayUsdc: args.spentTodayUsdc ?? 0,
+        ...(resourceUrl ? { resourceUrl } : {}),
+        ...(policy.trustedSeeds && policy.trustedSeeds.length > 0
+          ? { trustedSeeds: policy.trustedSeeds }
+          : {}),
         policy,
       });
     }

@@ -1,6 +1,6 @@
 {
   "name": "@fiderail/mcp",
-  "version": "2.4.3",
+  "version": "2.4.4",
   "description": "FideRail stdio MCP Server exposing non-custodial trust, firewall, discovery, Guard-and-Pay, and x402 diagnostics tools.",
   "type": "module",
   "main": "./dist/index.js",
@@ -51,9 +51,9 @@
     "anti-sybil"
   ],
   "dependencies": {
-    "@fiderail/core": "2.4.3",
-    "@fiderail/guard": "2.4.3",
-    "@fiderail/spec": "2.4.3"
+    "@fiderail/core": "2.4.4",
+    "@fiderail/guard": "2.4.4",
+    "@fiderail/spec": "2.4.4"
   },
   "license": "Apache-2.0"
 }

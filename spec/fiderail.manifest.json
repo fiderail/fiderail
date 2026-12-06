@@ -4,7 +4,7 @@
   "project": {
     "name": "FideRail",
     "packageName": "fiderail",
-    "currentRelease": "2.4.3",
+    "currentRelease": "2.4.4",
     "tagline": "Local-First Non-Custodial Payment Control Plane & Reliability Infrastructure for AI Agents",
     "website": "https://fiderail.com",
     "apiBaseUrl": "https://api.fiderail.com",
@@ -80,7 +80,7 @@
       "saltedReceiptFormat": "fiderail-sar-v2 (min 128-bit salt + taskId + parentReceiptHash)",
       "trustSnapshotCommitment": "Ed25519-signed deterministic Merkle stateRoot per recomputation epoch",
       "proofTypes": ["ed25519", "eip712"],
-      "deliveryVerificationTiers": ["L0_UNVERIFIED", "L1_LIVENESS_PROBE", "L2_SIGNED_SAR_TELEMETRY"]
+      "deliveryVerificationTiers": ["L0_UNVERIFIED", "L1_LIVENESS_PROBE", "L2_SIGNED_SAR_TELEMETRY", "L2_ACTIVE_CANARY_VERIFIED"]
     },
     "runtimeAndStorage": {
       "currentRuntime": {
@@ -212,7 +212,7 @@
   "scoring": {
     "deploymentModel": "PROPRIETARY_CLOUD_VERIFIABLE_OUTPUT",
     "activeModel": {
-      "version": "trust-v2",
+      "version": "trust-v3",
       "pluggableIntelligenceLayer": true,
       "scoreRange": {
         "min": 0,
@@ -221,11 +221,11 @@
       "defaultFirewallPassScore": 40,
       "verifiableCommitment": "Ed25519-signed per-epoch Merkle stateRoot + opaque modelHash",
       "evaluationDimensions": [
-        "Time-decayed cross-ecosystem payer diversity",
+        "Time-decayed cross-ecosystem payer diversity with internal funding and gas clustering",
         "Organic stablecoin volume and multi-day persistence",
-        "Dual transaction and volume concentration dispersion",
-        "Directed wash-trading cycle and isolated farm detection",
-        "Endpoint liveness diagnostics and ticket anomaly drift"
+        "Dual transaction and volume concentration dispersion with optional buyer-anchored seed graphs",
+        "Multi-hop directed wash-trading cycle and isolated farm detection",
+        "Endpoint liveness, paid active canary fulfillment, payTo stability diagnostics, and ticket anomaly drift"
       ],
       "tiers": [
         "HIGH_TRUST",
@@ -255,7 +255,7 @@
         "BEHAVIOR_DRIFT": {
           "severity": "HIGH",
           "tier": "MODERATE_TRUST",
-          "description": "Abrupt ticket-size escalation relative to established historical baseline"
+          "description": "Abrupt ticket-size escalation relative to established historical baseline (severe spikes downgrade below firewall pass threshold)"
         },
         "MICRO_PING_ONLY": {
           "severity": "MEDIUM",
@@ -271,6 +271,16 @@
           "severity": "MEDIUM",
           "tier": "MODERATE_TRUST",
           "description": "Score maturity cap applied to newly observed wallets with short on-chain history (excluded from Tier 4 organic commerce aggregates)"
+        },
+        "PAYTO_DRIFT_DETECTED": {
+          "severity": "HIGH",
+          "tier": "ENDPOINT_ALERT",
+          "description": "Established x402 endpoint abruptly switched to an unlinked payTo wallet without verified continuity proof"
+        },
+        "CROSS_REGION_PAYTO_MISMATCH": {
+          "severity": "CRITICAL",
+          "tier": "ENDPOINT_ALERT",
+          "description": "Multi-region probe egress nodes observed conflicting payTo wallets for the same endpoint within the same observation window"
         }
       }
     }
@@ -295,7 +305,7 @@
     { "method": "POST", "path": "/v1/telemetry/delivery", "summary": "Report L2 post-payment delivery telemetry (fiderail-sar-v2 required, deduplicated, unverified negative claims quarantined)", "status": "ACTIVE" },
     { "method": "POST", "path": "/mcp", "summary": "Remote Streamable HTTP MCP (JSON-RPC 2.0) endpoint exposing the 5 stateless FideRail trust, pre-flight firewall, service discovery, and diagnostic tools (guarded_x402_fetch stays local stdio-only)", "status": "ACTIVE" },
     { "method": "GET", "path": "/.well-known/fiderail-keys.json", "summary": "Public Ed25519 verification keys and canonical signing format for Merkle stateRoot commitments", "status": "ACTIVE" },
-    { "method": "GET", "path": "/.well-known/fiderail-manifest.json", "summary": "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.3", "status": "ACTIVE" },
+    { "method": "GET", "path": "/.well-known/fiderail-manifest.json", "summary": "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.4", "status": "ACTIVE" },
     { "method": "GET", "path": "/reports/1m-audit", "summary": "Published stratified 1M+ On-Chain Agent Payments Audit Report (HTML/Markdown)", "status": "ACTIVE" }
   ],
   "mcpTools": [

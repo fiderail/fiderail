@@ -2,7 +2,7 @@
 
 > **SSOT Status**: Authoritative Specification  
 > **Machine Source**: [`spec/fiderail.manifest.json`](../spec/fiderail.manifest.json) (`schemaVersion: 1.0.0`)  
-> **Release**: `v2.4.3`
+> **Release**: `v2.4.4`
 
 ---
 
@@ -30,7 +30,7 @@ FideRail ships a dual-mode Model Context Protocol (MCP) server supporting JSON-R
 
 ### 2.1 `check_agent_trust`
 
-Look up the cross-chain anti-sybil `trust-v2` score, confidence, dual HHI payer concentration, USD volume, associated credit isolation, and risk flags for an agent/payee wallet before paying.
+Look up the cross-chain anti-sybil `trust-v3` score, confidence, dual HHI payer concentration, USD volume, associated credit isolation, optional buyer-anchored `personalizedTrust` overlay, and risk flags for an agent/payee wallet before paying.
 
 - **Availability**: Remote `/mcp` & Local `stdio`
 
@@ -38,6 +38,8 @@ Look up the cross-chain anti-sybil `trust-v2` score, confidence, dual HHI payer 
 |---|---|---|---|
 | `chain` | string | Yes | One of `base`, `solana`, `arbitrum`, `polygon` |
 | `address` | string | Yes | `0x...` EVM address or Base58 Solana public key |
+| `resourceUrl` | string | No | Optional x402 endpoint URL for endpoint-to-`payTo` drift & cross-region hijack verification (query stripped) |
+| `trustedSeeds` | string[] | No | Optional up to `10` buyer-trusted provider addresses for read-only `personalizedTrust` scoring (clamped by `FIDERAIL_HOST_TRUSTED_SEEDS`) |
 
 ```json
 {
@@ -54,13 +56,13 @@ Look up the cross-chain anti-sybil `trust-v2` score, confidence, dual HHI payer 
 }
 ```
 
-- **Key Output Fields**: `found`, `chain`, `address`, `creditScore`, `confidence`, `confidenceLevel`, `riskLevel`, `tier`, `channels`, `metrics` (`hhi`, `txHhi`, `volumeHhi`, `txCount`, `totalUsd`, `totalUsdc`, `uniquePayers`), `dataCoverage`, `associatedCredit`, `riskFlags`, `bazaarListed`, `serviceSummary`, `livenessSummary`, `services[]`, `modelVersion`, `modelHash`.
+- **Key Output Fields**: `found`, `chain`, `address`, `creditScore`, `confidence`, `confidenceLevel`, `riskLevel`, `tier`, `channels`, `metrics` (`hhi`, `txHhi`, `volumeHhi`, `txCount`, `totalUsd`, `totalUsdc`, `uniquePayers`, `logicalPayers`), `dataCoverage`, `associatedCredit`, `riskFlags`, `bazaarListed`, `serviceSummary`, `livenessSummary`, `deliveryVerificationLevel`, `canarySummary`, `payToStability`, `personalizedTrust`, `services[]`, `modelVersion`, `modelHash`.
 
 ---
 
 ### 2.2 `preflight_payment_guard`
 
-Deterministic pre-flight payment firewall evaluating a planned stablecoin spend against hard single-transaction and daily caps, counterparty `trust-v2` score, reciprocal wash-trading loops, single-payer concentration, isolated payer farms, and non-x402 whale channels.
+Deterministic pre-flight payment firewall evaluating a planned stablecoin spend against hard single-transaction and daily caps, counterparty `trust-v3` score, reciprocal wash-trading loops, single-payer concentration (with optional buyer-anchored `trustedSeeds` B2B exemption), isolated payer farms, and non-x402 whale channels.
 
 - **Availability**: Remote `/mcp` & Local `stdio`
 
@@ -70,6 +72,8 @@ Deterministic pre-flight payment firewall evaluating a planned stablecoin spend 
 | `counterparty` | string | Yes | Recipient EVM `0x...` or Solana Base58 wallet |
 | `amountUsdc` | number | Yes | Planned spend in USD/USDC (e.g. `0.05`) |
 | `spentTodayUsdc` | number | No | `0` (cumulative USD spent today) |
+| `resourceUrl` | string | No | Optional x402 endpoint URL for endpoint-to-`payTo` drift & cross-region hijack verification (query stripped) |
+| `trustedSeeds` | string[] | No | Optional up to `10` buyer-trusted provider addresses for personalized B2B HHI exemption (clamped by `FIDERAIL_HOST_TRUSTED_SEEDS`) |
 | `maxSingleTxUsdc` | number | No | `1.0` (clamped by `FIDERAIL_HOST_MAX_SINGLE_USDC`) |
 | `maxDailyUsdc` | number | No | `10.0` (clamped by `FIDERAIL_HOST_MAX_DAILY_USDC`) |
 | `minTrustScore` | number | No | `40` (clamped by `FIDERAIL_HOST_MIN_TRUST_SCORE`, `0-100`) |
@@ -91,13 +95,13 @@ Deterministic pre-flight payment firewall evaluating a planned stablecoin spend 
 }
 ```
 
-- **Key Output Fields**: `decision` (`ALLOW`, `WARN`, `BLOCK`), `chain`, `counterparty`, `amountUsdc`, `assetSymbol`, `remainingDailyBudgetUsdc`, `reasons`, `trustProfile` (nested profile containing `creditScore`, `tier`, `riskFlags`, `modelHash`), `policyApplied`.
+- **Key Output Fields**: `decision` (`ALLOW`, `WARN`, `BLOCK`), `chain`, `counterparty`, `amountUsdc`, `assetSymbol`, `remainingDailyBudgetUsdc`, `reasons`, `resourceUrl`, `payToStability`, `trustProfile` (nested profile containing `creditScore`, `tier`, `riskFlags`, `modelHash`), `policyApplied`.
 
 ---
 
 ### 2.3 `list_audited_agents`
 
-Browse indexed x402 payee profiles across Base, Solana, Arbitrum, and Polygon sorted by `trust-v2` score.
+Browse indexed x402 payee profiles across Base, Solana, Arbitrum, and Polygon sorted by `trust-v3` score.
 
 - **Availability**: Remote `/mcp` & Local `stdio`
 
@@ -131,7 +135,7 @@ Browse indexed x402 payee profiles across Base, Solana, Arbitrum, and Polygon so
 
 ### 2.4 `discover_trusted_services`
 
-Search Coinbase CDP Bazaar, PayAI Discovery, and Open Bazaar capabilities joined with live cross-chain `trust-v2` scores and L1/L2 liveness health.
+Search Coinbase CDP Bazaar, PayAI Discovery, and Open Bazaar capabilities joined with live cross-chain `trust-v3` scores and L1/L2 liveness health.
 
 - **Availability**: Remote `/mcp` & Local `stdio`
 
@@ -161,7 +165,7 @@ Search Coinbase CDP Bazaar, PayAI Discovery, and Open Bazaar capabilities joined
 }
 ```
 
-- **Key Output Fields**: `count`, `totalMatched`, `totalEndpoints`, `groupedByPayee`, `services[]` (`resourceUrl`, `serviceName`, `chain`, `priceUsdc`, `trustScore`, `confidenceLevel`, `tier`, `livenessStatus`, `headerBytes`, `aiohttpSafe`).
+- **Key Output Fields**: `count`, `totalMatched`, `totalEndpoints`, `groupedByPayee`, `services[]` (`resourceUrl`, `serviceName`, `chain`, `priceUsdc`, `trustScore`, `confidenceLevel`, `tier`, `livenessStatus`, `deliveryVerificationLevel`, `canarySummary`, `payToStability`, `headerBytes`, `aiohttpSafe`).
 
 ---
 
@@ -191,7 +195,7 @@ Zero-payment HTTP 402 compliance grader checking `PAYMENT-REQUIRED` header limit
 }
 ```
 
-- **Key Output Fields**: `grade` (`A`, `B`, `C`, `F`), `healthy`, `livenessStatus` (`LIVE_402`, `DOWN`, etc.), `httpStatus`, `latencyMs`, `headerBytes`, `aiohttpSafe`, `nodeHttpSafe`, `observedPriceUsdc`, `accepts[]`, `diagnosticFlags`, `recommendations`.
+- **Key Output Fields**: `grade` (`A`, `B`, `C`, `F`), `healthy`, `livenessStatus` (`LIVE_402`, `DOWN`, etc.), `httpStatus`, `latencyMs`, `headerBytes`, `aiohttpSafe`, `nodeHttpSafe`, `observedPriceUsdc`, `accepts[]`, `diagnosticFlags`, `recommendations`, `payToStability`.
 
 ---
 
@@ -272,9 +276,10 @@ Run all 6 tools locally (including `guarded_x402_fetch` with persistent SQLite W
 | `FIDERAIL_SPEND_LEDGER_PATH` | `:memory:` | Path to `.db` SQLite WAL file for persistent atomic daily spend budgets & circuit breakers |
 | `FIDERAIL_HOST_MAX_SINGLE_USDC` | Unset | Immutable host ceiling that prompt arguments can narrow (`clampPolicy`) but never raise |
 | `FIDERAIL_HOST_MAX_DAILY_USDC` | Unset | Immutable daily budget ceiling enforced across concurrent tool calls |
-| `FIDERAIL_HOST_MIN_TRUST_SCORE` | Unset | Immutable minimum `trust-v2` score floor (`0-100`) |
+| `FIDERAIL_HOST_MIN_TRUST_SCORE` | Unset | Immutable minimum `trust-v3` score floor (`0-100`) |
 | `FIDERAIL_HOST_HITL_ABOVE_USDC` | Unset | Threshold requiring human-in-the-loop approval before local settlement |
 | `FIDERAIL_HOST_ALLOWED_ASSETS` | Unset | Comma-separated allowlist (e.g. `USDC`, `EURC`, `USDT`) |
 | `FIDERAIL_HOST_BLOCK_LOOPS` | `false` | Set `"true"` to force-block any counterparty flagged with `RECIPROCAL_LOOP` |
+| `FIDERAIL_HOST_TRUSTED_SEEDS` | Unset | Comma-separated buyer-trusted anchor provider addresses allowed in `trustedSeeds` |
 
 > Teams requiring higher throughput or custom limits beyond `120 req/min` / `6 diagnose/min` can use automated HTTP `402` overage metering (when enabled) or contact [`founder@fiderail.com`](mailto:founder@fiderail.com) for prepaid high-QPS access ([`/pricing`](https://fiderail.com/pricing)).

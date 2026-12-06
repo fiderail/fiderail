@@ -1,6 +1,6 @@
 {
   "name": "@fiderail/cli",
-  "version": "2.4.3",
+  "version": "2.4.4",
   "description": "One-line non-custodial AI IDE / Agent MCP & skill installer, seller middleware scaffolder, and live diagnostics CLI for FideRail.",
   "type": "module",
   "main": "./dist/index.js",
@@ -55,8 +55,8 @@
     "anti-sybil"
   ],
   "dependencies": {
-    "@fiderail/core": "2.4.3",
-    "@fiderail/spec": "2.4.3"
+    "@fiderail/core": "2.4.4",
+    "@fiderail/spec": "2.4.4"
   },
   "license": "Apache-2.0"
 }

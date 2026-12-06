@@ -1,6 +1,6 @@
 # FideRail Trademark, Attribution & Cloud API Usage Policy
 
-> **Authoritative Release**: `v2.4.3` · **License**: [`Apache-2.0`](./LICENSE) · **Attribution**: [`NOTICE`](./NOTICE)
+> **Authoritative Release**: `v2.4.4` · **License**: [`Apache-2.0`](./LICENSE) · **Attribution**: [`NOTICE`](./NOTICE)
 
 FideRail's public edge SDKs, protocol specification, cryptographic verification primitives, and MCP adapters are licensed under **Apache-2.0** so any individual, enterprise, or autonomous AI agent can integrate, modify, and deploy them in commercial or non-commercial projects with zero licensing friction.
 

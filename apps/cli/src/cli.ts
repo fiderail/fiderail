@@ -37,6 +37,8 @@ const VALUE_FLAGS = new Set([
   "max-price",
   "limit",
   "method",
+  "url",
+  "trusted-seeds",
 ]);
 
 function parseArgs(argv: string[]): ParsedFlags {
@@ -102,7 +104,7 @@ function printHelp(): void {
     "  fiderail install [options]                 Configure AI IDE MCP + anti-drain SKILL.md (alias: init)",
     "  fiderail seller-init [options]             Generate non-custodial x402 before-settle starter",
     "  fiderail check [--api-url URL]             Verify /healthz + remote MCP tools/list (alias: health)",
-    "  fiderail trust <chain> <address>           Fetch anti-sybil trust-v2 profile",
+    "  fiderail trust <chain> <address>           Fetch anti-sybil trust-v3 profile",
     "  fiderail preflight <chain> <addr> <amount> Run pre-flight payment firewall evaluation",
     "  fiderail services [options]                Search audited x402 services directory",
     "  fiderail diagnose <url> [--method GET|POST] Grade x402 endpoint A-F (free)",
@@ -241,20 +243,47 @@ async function main() {
     if (cmd === "trust") {
       const [, chain, address] = positionals;
       if (!chain || !address) {
-        throw new Error("Usage: fiderail trust <chain> <address> [--api-url URL] [--json]");
+        throw new Error(
+          "Usage: fiderail trust <chain> <address> [--url URL] [--trusted-seeds A,B] [--api-url URL] [--json]"
+        );
       }
-      const profile = await client.getAgentTrust(chain, address);
+      const resourceUrl = getStringFlag(flags, "url");
+      const trustedSeedsRaw = getStringFlag(flags, "trusted-seeds");
+      const trustedSeeds = trustedSeedsRaw
+        ? trustedSeedsRaw.split(",").map((s) => s.trim()).filter(Boolean)
+        : undefined;
+      const profile = await client.getAgentTrust(
+        chain,
+        address,
+        resourceUrl || trustedSeeds
+          ? {
+              ...(resourceUrl ? { resourceUrl } : {}),
+              ...(trustedSeeds ? { trustedSeeds } : {}),
+            }
+          : undefined
+      );
       if (asJson) {
         process.stdout.write(JSON.stringify(profile, null, 2) + "\n");
       } else {
-        process.stdout.write(
-          [
-            `${profile.chain}:${profile.address}`,
-            `  Found: ${profile.found} · Score: ${profile.creditScore ?? "N/A"} · Tier: ${profile.tier} · Risk: ${profile.riskLevel} · Confidence: ${profile.confidenceLevel} (${profile.confidence})`,
-            `  Flags: ${(profile.riskFlags || []).length > 0 ? profile.riskFlags.join(", ") : "none"}`,
-            "",
-          ].join("\n")
-        );
+        const lines = [
+          `${profile.chain}:${profile.address}`,
+          `  Found: ${profile.found} · Score: ${profile.creditScore ?? "N/A"} · Tier: ${profile.tier} · Risk: ${profile.riskLevel} · Confidence: ${profile.confidenceLevel} (${profile.confidence})`,
+          `  Flags: ${(profile.riskFlags || []).length > 0 ? profile.riskFlags.join(", ") : "none"}`,
+        ];
+        if (profile.personalizedTrust) {
+          lines.push(
+            `  Personalized Trust: score=${profile.personalizedTrust.personalizedScore} (${profile.personalizedTrust.personalizedTier}) · hhiExempt=${profile.personalizedTrust.hhiExemptionApplied} · reason=${profile.personalizedTrust.reason}`
+          );
+        }
+        if (profile.payToStability && profile.payToStability.status !== "UNKNOWN") {
+          const pFlags =
+            profile.payToStability.flags.length > 0
+              ? ` (${profile.payToStability.flags.join(", ")})`
+              : "";
+          lines.push(`  PayTo Stability: ${profile.payToStability.status}${pFlags}`);
+        }
+        lines.push("");
+        process.stdout.write(lines.join("\n"));
       }
       return;
     }
@@ -263,7 +292,7 @@ async function main() {
       const [, chain, counterparty, amountStr] = positionals;
       if (!chain || !counterparty || !amountStr) {
         throw new Error(
-          "Usage: fiderail preflight <chain> <counterparty> <amountUsdc> [--min-score N] [--max-single N] [--max-daily N] [--allow-unknown-max N] [--json]"
+          "Usage: fiderail preflight <chain> <counterparty> <amountUsdc> [--url URL] [--trusted-seeds A,B] [--min-score N] [--max-single N] [--max-daily N] [--allow-unknown-max N] [--json]"
         );
       }
       const amountUsdc = Number(amountStr);
@@ -273,6 +302,11 @@ async function main() {
       const maxDaily = getNumberFlag(flags, "max-daily");
       const allowUnknownMax = getNumberFlag(flags, "allow-unknown-max");
       const spentToday = getNumberFlag(flags, "spent-today") ?? 0;
+      const resourceUrl = getStringFlag(flags, "url");
+      const trustedSeedsRaw = getStringFlag(flags, "trusted-seeds");
+      const trustedSeeds = trustedSeedsRaw
+        ? trustedSeedsRaw.split(",").map((s) => s.trim()).filter(Boolean)
+        : undefined;
       if (minScore !== undefined) policy.minTrustScore = minScore;
       if (maxSingle !== undefined) policy.maxSingleTxUsdc = maxSingle;
       if (maxDaily !== undefined) policy.maxDailyUsdc = maxDaily;
@@ -283,19 +317,27 @@ async function main() {
         counterparty,
         amountUsdc,
         spentTodayUsdc: spentToday,
+        ...(resourceUrl ? { resourceUrl } : {}),
+        ...(trustedSeeds ? { trustedSeeds } : {}),
         policy,
       });
       if (asJson) {
         process.stdout.write(JSON.stringify(verdict, null, 2) + "\n");
       } else {
-        process.stdout.write(
-          [
-            `Decision: ${verdict.decision} · ${verdict.chain}:${verdict.counterparty} ($${verdict.amountUsdc} ${verdict.assetSymbol})`,
-            `  Reasons: ${verdict.reasons.join(" | ")}`,
-            `  Counterparty Score: ${verdict.trustProfile?.creditScore ?? "N/A"} (${verdict.trustProfile?.tier ?? "UNVERIFIED"}) · Remaining Daily Budget: $${verdict.remainingDailyBudgetUsdc}`,
-            "",
-          ].join("\n")
-        );
+        const lines = [
+          `Decision: ${verdict.decision} · ${verdict.chain}:${verdict.counterparty} ($${verdict.amountUsdc} ${verdict.assetSymbol})`,
+          `  Reasons: ${verdict.reasons.join(" | ")}`,
+          `  Counterparty Score: ${verdict.trustProfile?.creditScore ?? "N/A"} (${verdict.trustProfile?.tier ?? "UNVERIFIED"}) · Remaining Daily Budget: $${verdict.remainingDailyBudgetUsdc}`,
+        ];
+        if (verdict.payToStability && verdict.payToStability.status !== "UNKNOWN") {
+          const pFlags =
+            verdict.payToStability.flags.length > 0
+              ? ` (${verdict.payToStability.flags.join(", ")})`
+              : "";
+          lines.push(`  PayTo Stability: ${verdict.payToStability.status}${pFlags}`);
+        }
+        lines.push("");
+        process.stdout.write(lines.join("\n"));
       }
       return;
     }

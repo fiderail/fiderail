@@ -14,7 +14,8 @@ export type ProofType = "ed25519" | "eip712";
 export type DeliveryVerificationTier =
   | "L0_UNVERIFIED"
   | "L1_LIVENESS_PROBE"
-  | "L2_SIGNED_SAR_TELEMETRY";
+  | "L2_SIGNED_SAR_TELEMETRY"
+  | "L2_ACTIVE_CANARY_VERIFIED";
 
 export type VerificationFailureCode =
   | "HASH_MISMATCH"

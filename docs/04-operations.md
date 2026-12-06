@@ -2,7 +2,7 @@
 
 > **SSOT Status**: Authoritative Specification  
 > **Machine Source**: [`spec/fiderail.manifest.json`](../spec/fiderail.manifest.json) (`schemaVersion: 1.0.0`)  
-> **Release**: `v2.4.3`
+> **Release**: `v2.4.4`
 
 ---
 
@@ -66,7 +66,7 @@ console.log({ sigOk, leafOk, proofOk });
 
 - Respect published public node rate limits (`120 req/min/IP` general API & `/mcp`, `6 req/min/IP` endpoint grader, `10 req/min/IP` L2 telemetry; see [05 · MCP Tools, Usage & Rate Limits](./05-mcp-tools-and-limits.md)).
 - Verify live node status and signing health at any time:
-  - `curl -sS https://api.fiderail.com/healthz` confirms `status: "ok"`, `version: "2.4.3"`, active `stateRootSigning.enabled: true`, and 4-chain sync status;
+  - `curl -sS https://api.fiderail.com/healthz` confirms `status: "ok"`, `version: "2.4.4"`, active `stateRootSigning.enabled: true`, and 4-chain sync status;
   - `curl -sS https://api.fiderail.com/.well-known/fiderail-keys.json` returns active Ed25519 SPKI public keys.
 - Teams needing dedicated high-QPS capacity or real-time anomaly webhooks beyond free-tier quotas can contact `founder@fiderail.com`.
 

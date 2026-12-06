@@ -114,7 +114,7 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
   project: {
     name: "FideRail",
     packageName: "fiderail",
-    currentRelease: "2.4.3",
+    currentRelease: "2.4.4",
     tagline:
       "Local-First Non-Custodial Payment Control Plane & Reliability Infrastructure for AI Agents",
     website: "https://fiderail.com",
@@ -213,6 +213,7 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
         "L0_UNVERIFIED",
         "L1_LIVENESS_PROBE",
         "L2_SIGNED_SAR_TELEMETRY",
+        "L2_ACTIVE_CANARY_VERIFIED",
       ],
     },
     runtimeAndStorage: {
@@ -350,7 +351,7 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
   scoring: {
     deploymentModel: "PROPRIETARY_CLOUD_VERIFIABLE_OUTPUT",
     activeModel: {
-      version: "trust-v2",
+      version: "trust-v3",
       pluggableIntelligenceLayer: true,
       scoreRange: {
         min: 0,
@@ -359,11 +360,11 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
       defaultFirewallPassScore: 40,
       verifiableCommitment: "Ed25519-signed per-epoch Merkle stateRoot + opaque modelHash",
       evaluationDimensions: [
-        "Time-decayed cross-ecosystem payer diversity",
+        "Time-decayed cross-ecosystem payer diversity with internal funding and gas clustering",
         "Organic stablecoin volume and multi-day persistence",
-        "Dual transaction and volume concentration dispersion",
-        "Directed wash-trading cycle and isolated farm detection",
-        "Endpoint liveness diagnostics and ticket anomaly drift",
+        "Dual transaction and volume concentration dispersion with optional buyer-anchored seed graphs",
+        "Multi-hop directed wash-trading cycle and isolated farm detection",
+        "Endpoint liveness, paid active canary fulfillment, payTo stability diagnostics, and ticket anomaly drift",
       ],
       tiers: [
         "HIGH_TRUST",
@@ -393,7 +394,8 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
         BEHAVIOR_DRIFT: {
           severity: "HIGH",
           tier: "MODERATE_TRUST",
-          description: "Abrupt ticket-size escalation relative to established historical baseline",
+          description:
+            "Abrupt ticket-size escalation relative to established historical baseline (severe spikes downgrade below firewall pass threshold)",
         },
         MICRO_PING_ONLY: {
           severity: "MEDIUM",
@@ -411,6 +413,18 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
           tier: "MODERATE_TRUST",
           description:
             "Score maturity cap applied to newly observed wallets with short on-chain history (excluded from Tier 4 organic commerce aggregates)",
+        },
+        PAYTO_DRIFT_DETECTED: {
+          severity: "HIGH",
+          tier: "ENDPOINT_ALERT",
+          description:
+            "Established x402 endpoint abruptly switched to an unlinked payTo wallet without verified continuity proof",
+        },
+        CROSS_REGION_PAYTO_MISMATCH: {
+          severity: "CRITICAL",
+          tier: "ENDPOINT_ALERT",
+          description:
+            "Multi-region probe egress nodes observed conflicting payTo wallets for the same endpoint within the same observation window",
         },
       },
     },
@@ -501,7 +515,7 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
     {
       method: "GET",
       path: "/.well-known/fiderail-manifest.json",
-      summary: "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.3",
+      summary: "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.4",
       status: "ACTIVE",
     },
     {

@@ -6,7 +6,7 @@ import {
   type AssetSymbol,
   type ChainKey,
 } from "@fiderail/spec";
-import { DEFAULT_FIREWALL_POLICY, validateMandateChain } from "./policy.js";
+import { DEFAULT_FIREWALL_POLICY, normalizeEndpointKey, validateMandateChain } from "./policy.js";
 import type {
   AgentTrustLookupResult,
   AssociatedCreditEndorsement,
@@ -17,6 +17,7 @@ import type {
   OpenBazaarRegistrationItem,
   PayerActivitySummary,
   PaymentIntent,
+  PersonalizedTrustOverlay,
   PreflightGuardResult,
   RecordDeliveryTelemetryInput,
   ResolvedFirewallPolicy,
@@ -146,20 +147,114 @@ export function createRemoteTrustClient(
     }
   }
 
+  function normalizeOptionalEndpointKey(resourceUrl?: string | null): string | null {
+    if (!resourceUrl || typeof resourceUrl !== "string") return null;
+    const trimmed = resourceUrl.trim();
+    if (!trimmed) return null;
+    try {
+      const u = new URL(trimmed);
+      if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+      return normalizeEndpointKey(trimmed);
+    } catch {
+      return null;
+    }
+  }
+
+  function normalizeOptionalTrustedSeeds(
+    chain: ChainKey,
+    rawSeeds: readonly string[] | string | null | undefined,
+    excludeAddress?: string | null
+  ): string[] {
+    if (rawSeeds === undefined || rawSeeds === null) return [];
+    const items = Array.isArray(rawSeeds)
+      ? rawSeeds
+      : typeof rawSeeds === "string"
+        ? rawSeeds.split(",")
+        : [];
+    const normExclude = excludeAddress ? normalizeChainAddress(chain, excludeAddress) : "";
+    const unique = new Set<string>();
+    for (const raw of items) {
+      if (typeof raw !== "string") {
+        throw new Error("trustedSeeds entries must be wallet address strings.");
+      }
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      if (!isValidAddress(chain, trimmed)) {
+        throw new Error(`Invalid ${chain} trustedSeed address format: "${trimmed}".`);
+      }
+      const norm = normalizeChainAddress(chain, trimmed);
+      if (!norm || norm === normExclude) continue;
+      unique.add(norm);
+    }
+    if (unique.size > 10) {
+      throw new Error("At most 10 trustedSeeds addresses may be specified.");
+    }
+    return [...unique].sort();
+  }
+
+  function isCleanForBareCache(profile: AgentTrustLookupResult): boolean {
+    if (
+      Array.isArray(profile.riskFlags) &&
+      (profile.riskFlags.includes("PAYTO_DRIFT_DETECTED") ||
+        profile.riskFlags.includes("CROSS_REGION_PAYTO_MISMATCH"))
+    ) {
+      return false;
+    }
+    const stab = profile.payToStability;
+    if (!stab) return true;
+    if (stab.status === "DRIFT_DETECTED" || stab.status === "CROSS_REGION_MISMATCH") {
+      return false;
+    }
+    if (Array.isArray(stab.flags) && stab.flags.length > 0) return false;
+    if (Number(stab.driftedEndpoints || 0) > 0 || Number(stab.mismatchEndpoints || 0) > 0) {
+      return false;
+    }
+    const ev = stab.evaluatedEndpoint;
+    if (ev) {
+      if (ev.status === "DRIFT_DETECTED" || ev.status === "CROSS_REGION_MISMATCH") {
+        return false;
+      }
+      if (Array.isArray(ev.flags) && ev.flags.length > 0) return false;
+    }
+    return true;
+  }
+
+  function stripEvaluatedEndpoint(profile: AgentTrustLookupResult): AgentTrustLookupResult {
+    const stab = profile.payToStability;
+    if (!stab || !("evaluatedEndpoint" in stab) || stab.evaluatedEndpoint === undefined) {
+      return profile;
+    }
+    const { evaluatedEndpoint: _omitted, ...restStab } = stab;
+    return {
+      ...profile,
+      payToStability: restStab,
+    };
+  }
+
   async function resolveTrustWithMeta(
     chain: ChainKey,
-    address: string
+    address: string,
+    resourceUrl?: string | null,
+    trustedSeeds?: readonly string[] | null
   ): Promise<{ profile: AgentTrustLookupResult; stale: boolean; outageError: string | null }> {
     const nowMs = Date.now();
     const normAddress = normalizeChainAddress(chain, address);
-    const key = `${chain}:${normAddress}`;
+    const endpointKey = normalizeOptionalEndpointKey(resourceUrl);
+    const normSeeds = normalizeOptionalTrustedSeeds(chain, trustedSeeds, normAddress);
+    const cacheAddr =
+      normSeeds.length > 0
+        ? `${normAddress}|ep=${endpointKey || ""}|seeds=${normSeeds.join(",")}`
+        : endpointKey
+          ? `${normAddress}|${endpointKey}`
+          : normAddress;
+    const key = `${chain}:${cacheAddr}`;
 
     const freshMem = getMemCache(key, nowMs, false);
     if (freshMem) {
       return { profile: freshMem.profile, stale: false, outageError: null };
     }
     if (externalCache) {
-      const extHit = await externalCache.getCachedTrust(chain, normAddress, nowMs);
+      const extHit = await externalCache.getCachedTrust(chain, cacheAddr, nowMs);
       if (extHit) {
         setMemCache(key, extHit, nowMs);
         return { profile: extHit, stale: false, outageError: null };
@@ -167,12 +262,24 @@ export function createRemoteTrustClient(
     }
 
     try {
+      const params = new URLSearchParams();
+      if (endpointKey) params.set("resourceUrl", endpointKey);
+      if (normSeeds.length > 0) params.set("trustedSeeds", normSeeds.join(","));
+      const qsStr = params.toString();
+      const qs = qsStr ? `?${qsStr}` : "";
       const remote = await fetchJson<AgentTrustLookupResult>(
-        `/v1/trust/${encodeURIComponent(chain)}/${encodeURIComponent(normAddress)}`
+        `/v1/trust/${encodeURIComponent(chain)}/${encodeURIComponent(normAddress)}${qs}`
       );
       setMemCache(key, remote, nowMs);
       if (externalCache && cacheTtlMs > 0) {
-        await externalCache.setCachedTrust(chain, normAddress, remote, cacheTtlMs, nowMs);
+        await externalCache.setCachedTrust(chain, cacheAddr, remote, cacheTtlMs, nowMs);
+      }
+      if (endpointKey && normSeeds.length === 0 && isCleanForBareCache(remote)) {
+        const bareProfile = stripEvaluatedEndpoint(remote);
+        setMemCache(`${chain}:${normAddress}`, bareProfile, nowMs);
+        if (externalCache && cacheTtlMs > 0) {
+          await externalCache.setCachedTrust(chain, normAddress, bareProfile, cacheTtlMs, nowMs);
+        }
       }
       return { profile: remote, stale: false, outageError: null };
     } catch (err: any) {
@@ -204,6 +311,9 @@ export function createRemoteTrustClient(
           bazaarListed: false,
           serviceSummary: null,
           livenessSummary: null,
+          deliveryVerificationLevel: "L0_UNVERIFIED",
+          canarySummary: null,
+          payToStability: null,
           services: [],
           summary: `FideRail Cloud Oracle unreachable (${err?.message || "network error"}).`,
         },
@@ -224,13 +334,14 @@ export function createRemoteTrustClient(
   }
 
   /**
-   * Fetches the indexed `trust-v2` profile for `(chain, address)`.
+   * Fetches the indexed trust profile for `(chain, address)`.
    * Always throws when the cloud oracle is unreachable and no stale cache entry is available;
    * `onOutage` degradation applies only to `preflightPaymentGuard` / `guardedX402Fetch`.
    */
   async function getAgentTrust(
     chainInput: string,
-    addressInput: string
+    addressInput: string,
+    opts?: { resourceUrl?: string | null; trustedSeeds?: readonly string[] | null }
   ): Promise<AgentTrustLookupResult> {
     const chain = normalizeChainName(chainInput);
     if (!chain) {
@@ -242,7 +353,12 @@ export function createRemoteTrustClient(
       throw new Error(`Invalid ${chain} wallet address format: "${addressInput}".`);
     }
     const address = normalizeChainAddress(chain, addressInput);
-    const { profile, outageError, stale } = await resolveTrustWithMeta(chain, address);
+    const { profile, outageError, stale } = await resolveTrustWithMeta(
+      chain,
+      address,
+      opts?.resourceUrl,
+      opts?.trustedSeeds
+    );
     if (outageError && !stale) {
       throw new Error(`FideRail Cloud Oracle unreachable: ${outageError}`);
     }
@@ -330,6 +446,8 @@ export function createRemoteTrustClient(
     amountUsdc,
     assetSymbol = "USDC" as AssetSymbol,
     spentTodayUsdc = 0,
+    resourceUrl = null,
+    trustedSeeds = null,
     policy = {} as FirewallPolicy,
   }: {
     chain: string;
@@ -337,6 +455,8 @@ export function createRemoteTrustClient(
     amountUsdc: number;
     assetSymbol?: AssetSymbol;
     spentTodayUsdc?: number;
+    resourceUrl?: string | null;
+    trustedSeeds?: readonly string[] | null;
     policy?: FirewallPolicy;
   }): Promise<PreflightGuardResult> {
     const normChain = normalizeChainName(chain);
@@ -362,9 +482,21 @@ export function createRemoteTrustClient(
       blocklist: (policy.blocklist || []).map((a) => normalizeChainAddress(normChain, a)),
     };
 
+    const rawSeeds =
+      trustedSeeds !== undefined && trustedSeeds !== null
+        ? trustedSeeds
+        : (applied.trustedSeeds ?? null);
+    const effectiveSeeds = normalizeOptionalTrustedSeeds(normChain, rawSeeds, normAddr);
+    if (effectiveSeeds.length > 0) {
+      applied.trustedSeeds = effectiveSeeds;
+    }
+
+    const normalizedEndpoint = normalizeOptionalEndpointKey(resourceUrl);
     const { profile: trustProfile, stale, outageError } = await resolveTrustWithMeta(
       normChain,
-      normAddr
+      normAddr,
+      normalizedEndpoint,
+      effectiveSeeds
     );
     const reasons: string[] = [];
     let decision: FirewallDecision = "ALLOW";
@@ -409,6 +541,31 @@ export function createRemoteTrustClient(
         if (stale) {
           escalate("WARN", `CLOUD_ORACLE_STALE_CACHE_USED: ${outageError}`);
         }
+        if (trustProfile.canarySummary?.consecutiveFailureAlert === true) {
+          escalate(
+            "WARN",
+            "ACTIVE_CANARY_DELIVERY_FAILING: paid canary probes detected post-payment delivery failures"
+          );
+        }
+        const payToFlags = new Set<string>([
+          ...(trustProfile.riskFlags || []),
+          ...(trustProfile.payToStability?.flags || []),
+          ...(trustProfile.payToStability?.evaluatedEndpoint?.flags || []),
+        ]);
+        if (applied.blockPayToDrift !== false) {
+          if (payToFlags.has("CROSS_REGION_PAYTO_MISMATCH")) {
+            escalate(
+              "BLOCK",
+              "CROSS_REGION_PAYTO_MISMATCH: multi-region probes observed conflicting payTo wallets for this endpoint"
+            );
+          }
+          if (payToFlags.has("PAYTO_DRIFT_DETECTED")) {
+            escalate(
+              "BLOCK",
+              "PAYTO_DRIFT_DETECTED: established endpoint switched to an unlinked payTo wallet without continuity proof"
+            );
+          }
+        }
         if (!trustProfile.found) {
           const assoc = trustProfile.associatedCredit;
           if (
@@ -434,6 +591,17 @@ export function createRemoteTrustClient(
           }
         } else {
           const flags = trustProfile.riskFlags || [];
+          const pt: PersonalizedTrustOverlay | null | undefined = trustProfile.personalizedTrust;
+          const hasHardRiskForSeeds =
+            flags.includes("RECIPROCAL_LOOP") ||
+            flags.includes("ISOLATED_PAYER_FARM") ||
+            payToFlags.has("PAYTO_DRIFT_DETECTED") ||
+            payToFlags.has("CROSS_REGION_PAYTO_MISMATCH") ||
+            (flags.includes("BEHAVIOR_DRIFT") && (trustProfile.creditScore ?? 0) < 40);
+          const hhiExempt = Boolean(
+            pt && pt.hhiExemptionApplied === true && !hasHardRiskForSeeds
+          );
+
           if (applied.blockLoops && flags.includes("RECIPROCAL_LOOP")) {
             escalate(
               "BLOCK",
@@ -444,10 +612,16 @@ export function createRemoteTrustClient(
             flags.includes("SINGLE_PAYER_CONCENTRATED") &&
             amt > applied.blockSinglePayerConcentratedAboveUsdc
           ) {
-            escalate(
-              "BLOCK",
-              `SINGLE_PAYER_CONCENTRATED_ABOVE_CAP: HHI=${trustProfile.metrics?.hhi}, $${amt} > cap $${applied.blockSinglePayerConcentratedAboveUsdc}`
-            );
+            if (hhiExempt && pt) {
+              reasons.push(
+                `PERSONALIZED_SEED_TRUST_HHI_EXEMPT: buyer trustedSeeds anchored ${pt.sharedLogicalPayersCount} logical payer(s), personalizedScore=${pt.personalizedScore}`
+              );
+            } else {
+              escalate(
+                "BLOCK",
+                `SINGLE_PAYER_CONCENTRATED_ABOVE_CAP: HHI=${trustProfile.metrics?.hhi}, $${amt} > cap $${applied.blockSinglePayerConcentratedAboveUsdc}`
+              );
+            }
           }
           if (
             flags.includes("ISOLATED_PAYER_FARM") &&
@@ -470,16 +644,18 @@ export function createRemoteTrustClient(
               "NON_X402_WHALE_FLOW: generic EIP-3009 large-ticket wallet without verified x402 facilitator channel"
             );
           }
-          if ((trustProfile.creditScore ?? 0) < applied.minTrustScore) {
+          const effectiveScore =
+            hhiExempt && pt ? pt.personalizedScore : (trustProfile.creditScore ?? 0);
+          if (effectiveScore < applied.minTrustScore) {
             if (amt > applied.allowUnknownMaxUsdc) {
               escalate(
                 "BLOCK",
-                `TRUST_SCORE_BELOW_THRESHOLD: score ${trustProfile.creditScore} < min ${applied.minTrustScore}`
+                `TRUST_SCORE_BELOW_THRESHOLD: score ${effectiveScore} < min ${applied.minTrustScore}`
               );
             } else {
               escalate(
                 "WARN",
-                `LOW_TRUST_MICRO_ALLOWED: score ${trustProfile.creditScore} < min ${applied.minTrustScore}, permitted within micro cap`
+                `LOW_TRUST_MICRO_ALLOWED: score ${effectiveScore} < min ${applied.minTrustScore}, permitted within micro cap`
               );
             }
           }
@@ -501,6 +677,8 @@ export function createRemoteTrustClient(
       assetSymbol,
       remainingDailyBudgetUsdc: Number(Math.max(0, applied.maxDailyUsdc - spent).toFixed(6)),
       reasons,
+      ...(normalizedEndpoint ? { resourceUrl: normalizedEndpoint } : {}),
+      payToStability: trustProfile.payToStability ?? null,
       trustProfile,
       policyApplied: applied,
     };
@@ -554,6 +732,7 @@ export function createRemoteTrustClient(
       amountUsdc: intent.amountUsd,
       assetSymbol: intent.assetSymbol,
       spentTodayUsdc: spentTodayUsd,
+      resourceUrl: intent.resourceUrl ?? undefined,
       policy: mergedPolicy,
     });
 

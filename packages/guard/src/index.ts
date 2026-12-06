@@ -55,15 +55,22 @@ export {
   serializeBody,
   validateMandateChain,
   verifyMerkleInclusionProof,
+  type AddressCanarySummary,
+  type AddressPayToStabilitySummary,
   type AgentTrustLookupResult,
   type AgentTrustProfile,
   type AttenuatedMandate,
+  type CanaryHealthStatus,
   type ControlPlaneVerdict,
+  type EndpointCanarySummary,
+  type EndpointPayToStability,
   type ExternalTrustCache,
   type FirewallDecision,
   type FirewallPolicy,
   type MaybePromise,
+  type PayToStabilityStatus,
   type PaymentIntent,
+  type PersonalizedTrustOverlay,
   type PreflightGuardResult,
   type RemoteOutagePolicy,
   type RemoteTrustClientOptions,
@@ -557,6 +564,7 @@ export interface GuardedX402FetchOptions {
   ledger?: SpendLedger;
   policy?: FirewallPolicy;
   hostPolicy?: FirewallPolicy | null;
+  trustedSeeds?: readonly string[] | null;
   mandateChain?: readonly AttenuatedMandate[];
   requireMandateSignatures?: boolean;
   spentUnderMandateUsd?: number;
@@ -595,6 +603,7 @@ export async function guardedX402Fetch({
   ledger = createSpendLedger(":memory:"),
   policy = {},
   hostPolicy = null,
+  trustedSeeds = null,
   mandateChain,
   requireMandateSignatures,
   spentUnderMandateUsd,
@@ -615,7 +624,11 @@ export async function guardedX402Fetch({
     throw new Error("A valid FideRail trust engine instance is required.");
   }
 
-  const effectivePolicy = hostPolicy ? clampPolicy(hostPolicy, policy) : policy;
+  const callerPolicy =
+    trustedSeeds !== undefined && trustedSeeds !== null
+      ? { ...policy, trustedSeeds: [...trustedSeeds] }
+      : policy;
+  const effectivePolicy = hostPolicy ? clampPolicy(hostPolicy, callerPolicy) : callerPolicy;
 
   if (effectivePolicy.blockOutboundSecrets !== false) {
     const scan = scanOutboundSecrets({
@@ -856,6 +869,10 @@ export async function guardedX402Fetch({
     amountUsdc: chosen.amountUsdc,
     assetSymbol: chosen.assetSymbol,
     spentTodayUsdc: effectiveSpentBeforeUsdc,
+    resourceUrl: url,
+    ...(effectivePolicy.trustedSeeds && effectivePolicy.trustedSeeds.length > 0
+      ? { trustedSeeds: effectivePolicy.trustedSeeds }
+      : {}),
     policy: effectivePolicy,
   });
 

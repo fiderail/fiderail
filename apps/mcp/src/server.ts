@@ -32,6 +32,7 @@ function printHelp(): void {
     "  FIDERAIL_HOST_HITL_ABOVE_USDC   HITL approval threshold in USDC",
     "  FIDERAIL_HOST_ALLOWED_ASSETS    Comma-separated allowed assets (e.g. USDC,EURC)",
     "  FIDERAIL_HOST_BLOCK_LOOPS       Set true to force-block RECIPROCAL_LOOP payees",
+    "  FIDERAIL_HOST_TRUSTED_SEEDS     Comma-separated buyer-trusted anchor provider addresses",
     "",
   ];
   process.stdout.write(lines.join("\n"));

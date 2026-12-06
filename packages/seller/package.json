@@ -1,6 +1,6 @@
 {
   "name": "@fiderail/seller",
-  "version": "2.4.3",
+  "version": "2.4.4",
   "description": "Non-custodial seller-side HTTP 402 adapter and x402#2299 Trust-Provider onBeforeSettle hook (supports 4 chains x 2 stablecoins).",
   "type": "module",
   "main": "./dist/index.js",
@@ -48,8 +48,8 @@
     "stablecoin"
   ],
   "dependencies": {
-    "@fiderail/core": "2.4.3",
-    "@fiderail/spec": "2.4.3"
+    "@fiderail/core": "2.4.4",
+    "@fiderail/spec": "2.4.4"
   },
   "license": "Apache-2.0"
 }

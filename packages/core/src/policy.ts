@@ -25,6 +25,7 @@ export const DEFAULT_FIREWALL_POLICY: Readonly<ResolvedFirewallPolicy> = Object.
   maxDailyUsdc: 10.0,
   minTrustScore: 40,
   blockLoops: true,
+  blockPayToDrift: true,
   blockSinglePayerConcentratedAboveUsdc: 0.05,
   allowUnknownMaxUsdc: 0.05,
   allowlist: [],
@@ -40,7 +41,8 @@ export function serializeBody(body: unknown): string {
 export function normalizeEndpointKey(rawUrl: string): string {
   try {
     const u = new URL(rawUrl);
-    return `${u.origin}${u.pathname}`;
+    const normPath = u.pathname.length > 1 ? u.pathname.replace(/\/+$/, "") || "/" : u.pathname;
+    return `${u.origin.toLowerCase()}${normPath}`;
   } catch {
     return String(rawUrl || "").split("?")[0];
   }
@@ -253,7 +255,7 @@ export function clampPolicy(
     out.minTrustScore = Math.max(Number(host.minTrustScore), cMin);
   }
 
-  for (const flagKey of ["blockLoops", "blockOutboundSecrets", "blockPii"] as const) {
+  for (const flagKey of ["blockLoops", "blockPayToDrift", "blockOutboundSecrets", "blockPii"] as const) {
     if (host[flagKey] === true) {
       out[flagKey] = true;
     }
@@ -272,6 +274,17 @@ export function clampPolicy(
     }
   } else if (hostActive) {
     out.allowlist = [];
+  }
+
+  if (Array.isArray(host.trustedSeeds)) {
+    if (Array.isArray(caller.trustedSeeds) && caller.trustedSeeds.length > 0) {
+      const hostSeeds = new Set(host.trustedSeeds.map((a) => String(a).toLowerCase()));
+      out.trustedSeeds = caller.trustedSeeds.filter((a) => hostSeeds.has(String(a).toLowerCase()));
+    } else {
+      out.trustedSeeds = [...host.trustedSeeds];
+    }
+  } else if (hostActive) {
+    out.trustedSeeds = [];
   }
 
   if (Array.isArray(host.allowedAssets)) {

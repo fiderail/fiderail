@@ -10,11 +10,15 @@ function getUtcDayKey(nowDate = new Date()): string {
 }
 
 function buildTrustCacheKey(chain: string, address: string): string {
+  const raw = String(address || "");
+  const sepIdx = raw.indexOf("|");
+  const walletPart = sepIdx >= 0 ? raw.slice(0, sepIdx) : raw;
+  const suffixPart = sepIdx >= 0 ? raw.slice(sepIdx) : "";
   const normChain = normalizeChainName(chain);
   if (normChain) {
-    return `${normChain}:${normalizeChainAddress(normChain, address)}`;
+    return `${normChain}:${normalizeChainAddress(normChain, walletPart)}${suffixPart}`;
   }
-  return `${String(chain || "").trim().toLowerCase()}:${String(address || "").trim()}`;
+  return `${String(chain || "").trim().toLowerCase()}:${walletPart.trim()}${suffixPart}`;
 }
 
 export interface EdgeSpendLedger {

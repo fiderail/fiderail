@@ -4,13 +4,28 @@ All notable public Open-Core changes to FideRail are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-- **Authoritative Release**: `v2.4.3` ([`spec/fiderail.manifest.json`](spec/fiderail.manifest.json))
+- **Authoritative Release**: `v2.4.4` ([`spec/fiderail.manifest.json`](spec/fiderail.manifest.json))
 - **Primary Source (GitHub, Apache-2.0)**: `https://github.com/fiderail/fiderail`
 - **Mirror Repository (GitLab, Apache-2.0)**: `https://gitlab.com/fiderail/fiderail`
 
 ---
 
 ## [Unreleased]
+
+---
+
+## [2.4.4] - 2026-12-06
+
+### Added & Changed
+
+- **`trust-v3` Anti-Sybil Contract & Qualitative Taxonomy (`@fiderail/spec`, `@fiderail/core`, `@fiderail/guard`, `@fiderail/mcp`, `@fiderail/cli`, Python `fiderail`)**:
+  - Updated active model contract to `trust-v3` (`PROPRIETARY_CLOUD_VERIFIABLE_OUTPUT`), covering multi-hop wash-cycle detection, internal funding/gas clustering (`metrics.logicalPayers`), two-tier `BEHAVIOR_DRIFT` severity handling (severe ticket spikes downgrade below the default firewall pass threshold), and verified Solana x402 channel expansion (`solana_x402_dexter`, `solana_x402_daydreams`, `solana_x402_facilitator`).
+- **Active Canary Delivery Verification Tier (`@fiderail/zk-types`, `@fiderail/core`, `@fiderail/guard`, `@fiderail/mcp`, Python `fiderail`)**:
+  - Added `L2_ACTIVE_CANARY_VERIFIED` to `DELIVERY_VERIFICATION_TIERS`, read-only `deliveryVerificationLevel` and `canarySummary` fields across `/v1/trust`, `/v1/services`, `/v1/preflight`, and MCP tools, plus the `ACTIVE_CANARY_DELIVERY_FAILING` edge advisory signal.
+- **Endpoint-to-`payTo` Drift & Cross-Region Mismatch Hard Guard (`@fiderail/spec`, `@fiderail/core`, `@fiderail/guard`, `@fiderail/mcp`, `@fiderail/cli`, Python `fiderail`)**:
+  - Added `PAYTO_DRIFT_DETECTED` and `CROSS_REGION_PAYTO_MISMATCH` risk flags, `payToStability` diagnostics, optional `resourceUrl` forwarding (query-stripped with isolated trust cache keys), and default fail-closed blocking (`blockPayToDrift: true`) against unlinked `payTo` wallet drift or cross-region hijack mismatches.
+- **Buyer-Anchored Read-Only `trustedSeeds` Overlay (`@fiderail/core`, `@fiderail/guard`, `@fiderail/mcp`, `@fiderail/cli`, Python `fiderail`)**:
+  - Added optional `trustedSeeds` (up to `10` buyer-trusted provider addresses, clampable via `FIDERAIL_HOST_TRUSTED_SEEDS`) and read-only `personalizedTrust` responses across REST, SDKs, CLI, and MCP (`check_agent_trust`, `preflight_payment_guard`) with strict cache-key isolation and zero mutation of global profiles or Merkle `stateRoot` commitments.
 
 ---
 

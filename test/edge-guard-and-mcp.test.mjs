@@ -32,6 +32,7 @@ import {
   verifySignedMandateChain,
 } from "@fiderail/guard";
 import { createFideRailSellerGuard, createTrustProviderHook } from "@fiderail/seller";
+import { createMcpToolHandler } from "@fiderail/mcp";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
@@ -974,5 +975,340 @@ test("@fiderail/cli handles install (dry-run, backup, idempotent merge, stdio), 
     }
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test("Edge SDK & MCP strip ?resourceUrl queries, isolate drifted cache keys, lock blockPayToDrift, and hard-block payTo drift/cross-region at $0.01", async () => {
+  const unknownPayee = "0x9999888877776666555544443333222211110000";
+  const goodPayee = "0x7284d41b5b852f2bd4c99bdf95043d84452d299c";
+  const seenResourceParams = [];
+
+  const apiMock = http.createServer((req, res) => {
+    const reqUrl = new URL(req.url || "/", "http://127.0.0.1");
+    if (reqUrl.pathname.startsWith("/v1/trust/base/")) {
+      const rParam = reqUrl.searchParams.get("resourceUrl");
+      seenResourceParams.push(rParam);
+      if (reqUrl.pathname.endsWith(unknownPayee)) {
+        const isCrossRegion = Boolean(rParam && rParam.includes("/split"));
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            found: false,
+            chain: "base",
+            address: unknownPayee,
+            creditScore: null,
+            confidence: 0,
+            confidenceLevel: "LOW",
+            riskLevel: "HIGH",
+            tier: "UNVERIFIED",
+            riskFlags: [],
+            payToStability: {
+              status: isCrossRegion ? "CROSS_REGION_MISMATCH" : "DRIFT_DETECTED",
+              flags: [isCrossRegion ? "CROSS_REGION_PAYTO_MISMATCH" : "PAYTO_DRIFT_DETECTED"],
+              trackedEndpoints: 1,
+              stableEndpoints: 0,
+              driftedEndpoints: isCrossRegion ? 0 : 1,
+              mismatchEndpoints: isCrossRegion ? 1 : 0,
+              affectedEndpoints: [rParam || "https://svc.example/paid"],
+              continuityVerified: false,
+            },
+          })
+        );
+        return;
+      }
+      const isBadEp = Boolean(rParam && rParam.includes("/hijacked"));
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          found: true,
+          chain: "base",
+          address: goodPayee,
+          creditScore: 95,
+          confidence: 0.98,
+          confidenceLevel: "HIGH",
+          riskLevel: "LOW",
+          tier: "HIGH_TRUST",
+          riskFlags: [],
+          payToStability: {
+            status: isBadEp ? "DRIFT_DETECTED" : "STABLE",
+            flags: isBadEp ? ["PAYTO_DRIFT_DETECTED"] : [],
+            trackedEndpoints: 2,
+            stableEndpoints: 1,
+            driftedEndpoints: isBadEp ? 1 : 0,
+            mismatchEndpoints: 0,
+            affectedEndpoints: [],
+            continuityVerified: false,
+          },
+        })
+      );
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise((r) => apiMock.listen(0, "127.0.0.1", r));
+  const apiUrl = `http://127.0.0.1:${apiMock.address().port}`;
+
+  const cacheWrites = [];
+  const memStore = new Map();
+  const extCache = {
+    getCachedTrust(chain, addr) {
+      return memStore.get(`${chain}:${addr}`) || null;
+    },
+    setCachedTrust(chain, addr, prof) {
+      cacheWrites.push(`${chain}:${addr}`);
+      memStore.set(`${chain}:${addr}`, prof);
+    },
+  };
+
+  try {
+    // 1. clampPolicy enforces host blockPayToDrift: true even if caller tries false
+    const clamped = clampPolicy({ blockPayToDrift: true }, { blockPayToDrift: false });
+    assert.equal(clamped.blockPayToDrift, true);
+
+    const client = createRemoteTrustClient({
+      apiBaseUrl: apiUrl,
+      externalCache: extCache,
+      cacheTtlMs: 60000,
+    });
+
+    // 2. Query & fragment are stripped before ?resourceUrl=; clean endpoint warms bare cache, drifted endpoint does NOT
+    const cleanProf = await client.getAgentTrust("base", goodPayee, {
+      resourceUrl: "https://Svc.Example/healthy/?secret=tok#frag",
+    });
+    assert.equal(cleanProf.payToStability.status, "STABLE");
+    assert.equal(seenResourceParams[0], "https://svc.example/healthy");
+    assert.ok(memStore.has(`base:${goodPayee}`));
+
+    const driftProf = await client.getAgentTrust("base", goodPayee, {
+      resourceUrl: "https://Svc.Example/hijacked/?secret=tok",
+    });
+    assert.equal(driftProf.payToStability.status, "DRIFT_DETECTED");
+    assert.equal(seenResourceParams[1], "https://svc.example/hijacked");
+    assert.equal(memStore.get(`base:${goodPayee}`).payToStability.status, "STABLE");
+
+    // 3. $0.01 unknown counterparty hard-blocked on both PAYTO_DRIFT_DETECTED and CROSS_REGION_PAYTO_MISMATCH
+    const pfDrift = await client.preflightPaymentGuard({
+      chain: "base",
+      counterparty: unknownPayee,
+      amountUsdc: 0.01,
+      resourceUrl: "https://svc.example/paid?secret=1",
+    });
+    assert.equal(pfDrift.decision, "BLOCK");
+    assert.ok(pfDrift.reasons.some((r) => r.includes("PAYTO_DRIFT_DETECTED")));
+
+    const pfCross = await client.preflightPaymentGuard({
+      chain: "base",
+      counterparty: unknownPayee,
+      amountUsdc: 0.01,
+      resourceUrl: "https://svc.example/split?secret=2",
+    });
+    assert.equal(pfCross.decision, "BLOCK");
+    assert.ok(pfCross.reasons.some((r) => r.includes("CROSS_REGION_PAYTO_MISMATCH")));
+
+    // 4. MCP preflight_payment_guard forwards optional resourceUrl
+    const mcpHandler = createMcpToolHandler({ engine: client, remoteMode: true });
+    const mcpRes = await mcpHandler("preflight_payment_guard", {
+      chain: "base",
+      counterparty: unknownPayee,
+      amountUsdc: 0.01,
+      resourceUrl: "https://svc.example/split?x=1",
+    });
+    assert.equal(mcpRes.decision, "BLOCK");
+    assert.ok(mcpRes.reasons.some((r) => r.includes("CROSS_REGION_PAYTO_MISMATCH")));
+  } finally {
+    await new Promise((r) => apiMock.close(r));
+  }
+});
+
+test("Edge SDK & MCP isolate ?trustedSeeds cache keys, honor safe B2B HHI exemptions, clamp host seeds, and block hard risks", async () => {
+  const merchantB2B = "0xbbbb000000000000000000000000000000000001";
+  const loopAttacker = "0xcccc000000000000000000000000000000000002";
+  const hostSeed = "0xdddd000000000000000000000000000000000003";
+  const promptInjectedSeed = "0xeeee000000000000000000000000000000000004";
+
+  const hostPolicy = { trustedSeeds: [hostSeed], minTrustScore: 60 };
+  const blockedInjected = clampPolicy(hostPolicy, {
+    trustedSeeds: [promptInjectedSeed],
+    minTrustScore: 40,
+  });
+  assert.deepEqual(blockedInjected.trustedSeeds, []);
+  assert.equal(blockedInjected.minTrustScore, 60);
+
+  const narrowedToHost = clampPolicy(hostPolicy, {
+    trustedSeeds: [hostSeed, promptInjectedSeed],
+    minTrustScore: 40,
+  });
+  assert.deepEqual(narrowedToHost.trustedSeeds, [hostSeed]);
+  assert.equal(narrowedToHost.minTrustScore, 60);
+
+  const inheritedHost = clampPolicy(hostPolicy, { minTrustScore: 40 });
+  assert.deepEqual(inheritedHost.trustedSeeds, [hostSeed]);
+
+  const memStore = new Map();
+  const extCache = {
+    getCachedTrust(chain, addr) {
+      return memStore.get(`${chain}:${addr}`) ?? null;
+    },
+    setCachedTrust(chain, addr, value) {
+      memStore.set(`${chain}:${addr}`, value);
+    },
+  };
+  const seenUrls = [];
+
+  const apiMock = http.createServer((req, res) => {
+    const u = new URL(req.url, "http://127.0.0.1");
+    seenUrls.push(req.url);
+    const seedsParam = u.searchParams.get("trustedSeeds") || "";
+    const addr = u.pathname.split("/").pop().toLowerCase();
+
+    if (addr === loopAttacker) {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          found: true,
+          chain: "base",
+          address: loopAttacker,
+          creditScore: 8,
+          confidence: 0.8,
+          confidenceLevel: "HIGH",
+          riskLevel: "CRITICAL",
+          tier: "FLAGGED_LOOP",
+          channels: ["base_x402_permit2"],
+          metrics: { txCount: 20, totalUsdc: 20, uniquePayers: 2, medianTicketUsdc: 1, hhi: 0.85, top1PayerShare: 0.9, activeSpanHours: 120, activeUtcDays: 5 },
+          dataCoverage: null,
+          associatedCredit: null,
+          riskFlags: ["RECIPROCAL_LOOP", "SINGLE_PAYER_CONCENTRATED"],
+          bazaarListed: false,
+          serviceSummary: null,
+          livenessSummary: null,
+          personalizedTrust: seedsParam
+            ? {
+                seedCount: 1,
+                validSeeds: [hostSeed],
+                sharedPayersCount: 1,
+                sharedLogicalPayersCount: 1,
+                sharedSeedSpendUsd: 5,
+                sharedTargetSpendUsd: 10,
+                seedOverlapRatio: 0.5,
+                personalizedScore: 85,
+                personalizedTier: "HIGH_TRUST",
+                hhiExemptionApplied: true,
+                reason: "B2B_SEED_ANCHORED_HHI_EXEMPTION",
+              }
+            : null,
+          services: [],
+          summary: "loop",
+        })
+      );
+      return;
+    }
+
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify({
+        found: true,
+        chain: "base",
+        address: merchantB2B,
+        creditScore: 29,
+        confidence: 0.8,
+        confidenceLevel: "HIGH",
+        riskLevel: "HIGH",
+        tier: "FLAGGED_CONCENTRATED",
+        channels: ["base_x402_permit2"],
+        metrics: { txCount: 15, totalUsdc: 30, uniquePayers: 2, medianTicketUsdc: 2, hhi: 0.82, top1PayerShare: 0.9, activeSpanHours: 200, activeUtcDays: 8 },
+        dataCoverage: null,
+        associatedCredit: null,
+        riskFlags: ["SINGLE_PAYER_CONCENTRATED"],
+        bazaarListed: false,
+        serviceSummary: null,
+        livenessSummary: null,
+        personalizedTrust:
+          seedsParam === hostSeed
+            ? {
+                seedCount: 1,
+                validSeeds: [hostSeed],
+                sharedPayersCount: 2,
+                sharedLogicalPayersCount: 2,
+                sharedSeedSpendUsd: 10,
+                sharedTargetSpendUsd: 30,
+                seedOverlapRatio: 1,
+                personalizedScore: 76,
+                personalizedTier: "HIGH_TRUST",
+                hhiExemptionApplied: true,
+                reason: "B2B_SEED_ANCHORED_HHI_EXEMPTION",
+              }
+            : null,
+        services: [],
+        summary: "b2b",
+      })
+    );
+  });
+
+  await new Promise((r) => apiMock.listen(0, "127.0.0.1", r));
+  const apiUrl = `http://127.0.0.1:${apiMock.address().port}`;
+  try {
+    const client = createRemoteTrustClient({
+      apiBaseUrl: apiUrl,
+      externalCache: extCache,
+      cacheTtlMs: 60000,
+    });
+
+    // 1. Seeded lookup does NOT pollute bare cache
+    const seededPf = await client.preflightPaymentGuard({
+      chain: "base",
+      counterparty: merchantB2B,
+      amountUsdc: 1.0,
+      trustedSeeds: [hostSeed],
+    });
+    assert.equal(seededPf.decision, "ALLOW");
+    assert.ok(seededPf.reasons.some((r) => r.startsWith("PERSONALIZED_SEED_TRUST_HHI_EXEMPT")));
+    assert.equal(memStore.has(`base:${merchantB2B}`), false, "Seeded query must not populate bare cache key");
+
+    // 2. Subsequent bare preflight sees global FLAGGED_CONCENTRATED and blocks
+    const barePf = await client.preflightPaymentGuard({
+      chain: "base",
+      counterparty: merchantB2B,
+      amountUsdc: 1.0,
+    });
+    assert.equal(barePf.decision, "BLOCK");
+    assert.ok(barePf.reasons.some((r) => r.startsWith("SINGLE_PAYER_CONCENTRATED")));
+    assert.equal(seenUrls.length, 2);
+
+    // 3. Hard risk (RECIPROCAL_LOOP) cannot be exempted even with host seed
+    const loopPf = await client.preflightPaymentGuard({
+      chain: "base",
+      counterparty: loopAttacker,
+      amountUsdc: 0.25,
+      trustedSeeds: [hostSeed],
+    });
+    assert.equal(loopPf.decision, "BLOCK");
+    assert.ok(loopPf.reasons.some((r) => r.includes("RECIPROCAL_LOOP")));
+
+    // 4. MCP handler host policy rejects rogue seeds and strips untrusted entries
+    const mcpHandler = createMcpToolHandler({
+      engine: client,
+      remoteMode: true,
+      hostPolicy: { trustedSeeds: [hostSeed], minTrustScore: 60 },
+    });
+    const mcpRogue = await mcpHandler("preflight_payment_guard", {
+      chain: "base",
+      counterparty: merchantB2B,
+      amountUsdc: 1.0,
+      trustedSeeds: [promptInjectedSeed],
+    });
+    assert.equal(mcpRogue.decision, "BLOCK");
+    assert.equal(seenUrls.at(-1).includes(promptInjectedSeed), false);
+
+    const mcpNarrowed = await mcpHandler("preflight_payment_guard", {
+      chain: "base",
+      counterparty: merchantB2B,
+      amountUsdc: 1.0,
+      trustedSeeds: [hostSeed, promptInjectedSeed],
+    });
+    assert.equal(mcpNarrowed.decision, "ALLOW");
+    assert.equal(seenUrls.at(-1).includes(promptInjectedSeed), false);
+  } finally {
+    await new Promise((r) => apiMock.close(r));
   }
 });

@@ -1,6 +1,6 @@
 # FideRail — Local-First Non-Custodial Payment Control Plane & Reliability Infrastructure for AI Agents
 
-> **Release**: `v2.4.3` | **License**: [`Apache-2.0`](./LICENSE) · [`NOTICE`](./NOTICE) · [`TRADEMARK.md`](./TRADEMARK.md)  
+> **Release**: `v2.4.4` | **License**: [`Apache-2.0`](./LICENSE) · [`NOTICE`](./NOTICE) · [`TRADEMARK.md`](./TRADEMARK.md)  
 > **Live Portal & Grader**: [https://fiderail.com](https://fiderail.com)  
 > **REST API & Streamable HTTP MCP**: [https://api.fiderail.com](https://api.fiderail.com)  
 > **Source Repositories**: **GitHub (Primary)** [https://github.com/fiderail/fiderail](https://github.com/fiderail/fiderail) · **GitLab (Mirror)** [https://gitlab.com/fiderail/fiderail](https://gitlab.com/fiderail/fiderail)  
@@ -30,7 +30,7 @@ Six fixed boundaries are enforced in [`spec/fiderail.manifest.json`](./spec/fide
 
 ---
 
-## Capabilities in `v2.4.3`
+## Capabilities in `v2.4.4`
 
 - **Local-First Edge Guardrails & Attenuated Delegation (`packages/guard`, `packages/core`, `sdks/python`, `apps/mcp`, `apps/cli`)**:
   - One-line dual-ecosystem setup & diagnostics CLI (`npx -y @fiderail/cli install` and `pipx run fiderail install`) configuring Claude Code, Cursor, Windsurf, Codex, and OpenClaw MCP + `SKILL.md` with automatic backups, non-custodial `seller-init`, and live `check` / `trust` / `preflight` / `services` / `diagnose` commands.
@@ -38,7 +38,7 @@ Six fixed boundaries are enforced in [`spec/fiderail.manifest.json`](./spec/fide
   - Offline Ed25519 Attenuated Capability Mandates (`SPECIFIED` / `BOUNDED`, hierarchical monotonic narrowing, lifecycle revocation, auto-revoke on task completion), accidental-leakage plaintext secret/PII scrubbing (`scanOutboundSecrets`), salted `fiderail-sar-v2` L2 delivery receipts, and dual-mode MCP (`stdio` + Streamable HTTP `POST /mcp` supporting `2025-06-18` / `2025-03-26` / `2024-11-05`).
   - Runtime-agnostic pure core (`@fiderail/spec`, `@fiderail/zk-types`, `@fiderail/core` — zero Node deps), `RemoteTrustClient` with TTL cache and outage fallback (`fail-closed` / `fail-open-micro`), protocol adapters (`x402`, `mcp-pay`, `a2a`, `session-key`), and seller `x402#2299` `onBeforeSettle` hook (`@fiderail/seller`).
 - **Cryptographic Verifiability & Cloud Anti-Sybil Trust Radar (`api.fiderail.com`)**:
-  - Evaluates counterparties across time-decayed cross-ecosystem payer diversity, organic volume persistence, concentration dispersion, wash-trading cycle detection, isolated farm detection, and anomaly drift — issuing `0–100` scores, independent `confidence`, `dataCoverage`, isolated `ASSOCIATED_CREDIT`, delta history (`GET /v1/history/{chain}/{address}`), and offline Merkle inclusion proofs (`hashTrustProfileLeaf`, `hashMerkleLeaf`, `verifyMerkleInclusionProof`).
+  - Evaluates counterparties across `trust-v3` (time-decayed cross-ecosystem payer diversity with internal funding/gas clustering `metrics.logicalPayers`, organic volume persistence, dual HHI dispersion with optional buyer-anchored `trustedSeeds` / `personalizedTrust`, multi-hop wash-trading cycle detection, isolated farm detection, endpoint `payToStability` drift/cross-region alerting, `L2_ACTIVE_CANARY_VERIFIED` fulfillment checks, and anomaly drift) — issuing `0–100` scores, independent `confidence`, `dataCoverage`, isolated `ASSOCIATED_CREDIT`, delta history (`GET /v1/history/{chain}/{address}`), and offline Merkle inclusion proofs (`hashTrustProfileLeaf`, `hashMerkleLeaf`, `verifyMerkleInclusionProof`).
   - Ed25519 signing of per-epoch Merkle `stateRoot` commitments across all 4 chains + public key discovery at `GET /.well-known/fiderail-keys.json` (`keyId`, SPKI PEM, base64url DER) and machine SSOT at `GET /.well-known/fiderail-manifest.json`.
   - Free x402 Endpoint Grader (`POST /v1/diagnose`), Open Bazaar discovery (`GET /v1/services`), and stratified audit report (`GET /reports/1m-audit`).
 
@@ -169,7 +169,7 @@ verdict = client.preflight_guard(chain="base", counterparty="0x7284d41b5b852f2bd
 | `POST /v1/telemetry/delivery` | L2 post-payment delivery telemetry (`fiderail-sar-v2` required, deduplicated, unverified negative claims quarantined) |
 | `POST /mcp` | Remote Streamable HTTP MCP (JSON-RPC 2.0) endpoint exposing the 5 stateless FideRail tools (`2025-06-18` / `2025-03-26` / `2024-11-05`) |
 | `GET /.well-known/fiderail-keys.json` | Public Ed25519 verification keys (`keyId` + SPKI PEM) for independently verifying Merkle `stateRoot` signatures |
-| `GET /.well-known/fiderail-manifest.json` | Machine-readable Single Source of Truth (SSOT) manifest for FideRail `v2.4.3` |
+| `GET /.well-known/fiderail-manifest.json` | Machine-readable Single Source of Truth (SSOT) manifest for FideRail `v2.4.4` |
 | `GET /reports/1m-audit` | Published stratified 1M+ On-Chain Agent Payments Audit Report (HTML & raw Markdown `/reports/1m-audit.md`) |
 
 ---

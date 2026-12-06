@@ -3,13 +3,36 @@
 from __future__ import annotations
 
 import re
+import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
-SDK_VERSION = "2.4.3"
+SDK_VERSION = "2.4.4"
+ACTIVE_MODEL_VERSION = "trust-v3"
 API_BASE_URL = "https://api.fiderail.com"
 EUR_USD_DEFAULT_RATE = 1.08
 
 ALL_CHAIN_KEYS: Tuple[str, ...] = ("base", "solana", "arbitrum", "polygon")
+
+DELIVERY_VERIFICATION_TIERS: Tuple[str, ...] = (
+    "L0_UNVERIFIED",
+    "L1_LIVENESS_PROBE",
+    "L2_SIGNED_SAR_TELEMETRY",
+    "L2_ACTIVE_CANARY_VERIFIED",
+)
+
+PAYTO_STABILITY_STATUSES: Tuple[str, ...] = (
+    "STABLE",
+    "OBSERVING",
+    "ROTATED_VERIFIED",
+    "DRIFT_DETECTED",
+    "CROSS_REGION_MISMATCH",
+    "UNKNOWN",
+)
+
+PAYTO_DRIFT_RISK_FLAGS: Tuple[str, ...] = (
+    "PAYTO_DRIFT_DETECTED",
+    "CROSS_REGION_PAYTO_MISMATCH",
+)
 
 CHAIN_SPECS: Dict[str, Dict[str, Any]] = {
     "base": {
@@ -191,3 +214,27 @@ def to_usd_amount(amount_decimal: float, fiat_peg: str = "USD", eur_usd_rate: fl
     if fiat_peg == "EUR":
         return round(float(amount_decimal) * float(eur_usd_rate), 6)
     return round(float(amount_decimal), 6)
+
+
+def normalize_endpoint_key(raw_url: Optional[str]) -> Optional[str]:
+    if not raw_url or not isinstance(raw_url, str):
+        return None
+    trimmed = raw_url.strip()
+    if not trimmed:
+        return None
+    try:
+        parsed = urllib.parse.urlparse(trimmed)
+    except Exception:
+        return None
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("http", "https") or not parsed.netloc:
+        return None
+    host = parsed.hostname.lower() if parsed.hostname else ""
+    if not host:
+        return None
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    port_part = f":{parsed.port}" if parsed.port is not None else ""
+    raw_path = parsed.path or "/"
+    norm_path = raw_path.rstrip("/") or "/" if len(raw_path) > 1 else raw_path
+    return f"{scheme}://{host}{port_part}{norm_path}"

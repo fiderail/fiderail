@@ -59,6 +59,7 @@ export interface AgentMetrics {
   totalUsdc: number;
   totalUsd?: number;
   uniquePayers: number;
+  logicalPayers?: number;
   effectiveUniquePayers?: number;
   crossEcoPayers?: number;
   isolatedPayerRatio?: number;
@@ -230,6 +231,82 @@ export interface AddressLivenessSummary {
   deliverySuccessRate: number | null;
 }
 
+export type CanaryHealthStatus = "VERIFIED" | "DEGRADED" | "FAILING" | "UNPROBED";
+
+export type PayToStabilityStatus =
+  | "STABLE"
+  | "OBSERVING"
+  | "ROTATED_VERIFIED"
+  | "DRIFT_DETECTED"
+  | "CROSS_REGION_MISMATCH"
+  | "UNKNOWN";
+
+export interface EndpointPayToStability {
+  endpointKey: string;
+  chain: ChainKey;
+  status: PayToStabilityStatus;
+  flags: string[];
+  establishedPayTo: string | null;
+  currentPayTo: string | null;
+  candidatePayTo?: string | null;
+  distinctPayToCount: number;
+  continuityVerified: boolean;
+  observedRegions: string[];
+  conflictingRegions: string[];
+  firstSeenAt: string | null;
+  lastObservedAt: string | null;
+}
+
+export interface AddressPayToStabilitySummary {
+  status: PayToStabilityStatus;
+  flags: string[];
+  trackedEndpoints: number;
+  stableEndpoints: number;
+  driftedEndpoints: number;
+  mismatchEndpoints: number;
+  affectedEndpoints: string[];
+  continuityVerified: boolean;
+  lastObservedAt: string | null;
+  evaluatedEndpoint?: EndpointPayToStability | null;
+}
+
+export interface EndpointCanarySummary {
+  status: CanaryHealthStatus;
+  deliveryVerificationLevel: DeliveryVerificationTier;
+  probes7dTotal: number;
+  probes7dOk: number;
+  fulfillmentRate7d: number | null;
+  probes30dTotal: number;
+  probes30dOk: number;
+  fulfillmentRate30d: number | null;
+  consecutiveFailures: number;
+  consecutiveFailureAlert: boolean;
+  avgLatencyMs: number | null;
+  lastLatencyMs: number | null;
+  lastHttpStatus: number | null;
+  lastVerifiedAt: string | null;
+  lastProbedAt: string | null;
+  lastFailureReason: string | null;
+}
+
+export interface AddressCanarySummary {
+  status: CanaryHealthStatus;
+  deliveryVerificationLevel: DeliveryVerificationTier;
+  verifiedEndpoints: number;
+  failingEndpoints: number;
+  probes7dTotal: number;
+  probes7dOk: number;
+  fulfillmentRate7d: number | null;
+  probes30dTotal: number;
+  probes30dOk: number;
+  fulfillmentRate30d: number | null;
+  maxConsecutiveFailures: number;
+  consecutiveFailureAlert: boolean;
+  avgLatencyMs: number | null;
+  lastVerifiedAt: string | null;
+  lastProbedAt: string | null;
+}
+
 export interface EnrichedServiceCapability extends ServiceCapability {
   livenessStatus: string;
   livenessRate: number | null;
@@ -241,6 +318,23 @@ export interface EnrichedServiceCapability extends ServiceCapability {
   nodeHttpSafe: boolean | null;
   observedPriceUsdc: number | null;
   diagnosticFlags: string[];
+  deliveryVerificationLevel?: DeliveryVerificationTier;
+  canarySummary?: EndpointCanarySummary | null;
+  payToStability?: EndpointPayToStability | null;
+}
+
+export interface PersonalizedTrustOverlay {
+  seedCount: number;
+  validSeeds: string[];
+  sharedPayersCount: number;
+  sharedLogicalPayersCount: number;
+  sharedSeedSpendUsd: number;
+  sharedTargetSpendUsd: number;
+  seedOverlapRatio: number;
+  personalizedScore: number;
+  personalizedTier: TrustTier;
+  hhiExemptionApplied: boolean;
+  reason: string;
 }
 
 export interface AgentTrustLookupResult {
@@ -267,6 +361,10 @@ export interface AgentTrustLookupResult {
   bazaarListed: boolean;
   serviceSummary: ServiceSummary | null;
   livenessSummary: AddressLivenessSummary | null;
+  deliveryVerificationLevel?: DeliveryVerificationTier;
+  canarySummary?: AddressCanarySummary | null;
+  payToStability?: AddressPayToStabilitySummary | null;
+  personalizedTrust?: PersonalizedTrustOverlay | null;
   services: EnrichedServiceCapability[];
   summary: string;
 }
@@ -276,10 +374,12 @@ export interface FirewallPolicy {
   maxDailyUsdc?: number;
   minTrustScore?: number;
   blockLoops?: boolean;
+  blockPayToDrift?: boolean;
   blockSinglePayerConcentratedAboveUsdc?: number;
   allowUnknownMaxUsdc?: number;
   allowlist?: string[];
   blocklist?: string[];
+  trustedSeeds?: string[];
   allowedAssets?: string[];
   strictAssetCheck?: boolean;
   hitlAboveUsdc?: number | null;
@@ -295,10 +395,12 @@ export interface ResolvedFirewallPolicy {
   maxDailyUsdc: number;
   minTrustScore: number;
   blockLoops: boolean;
+  blockPayToDrift?: boolean;
   blockSinglePayerConcentratedAboveUsdc: number;
   allowUnknownMaxUsdc: number;
   allowlist: string[];
   blocklist: string[];
+  trustedSeeds?: string[];
   allowedAssets?: string[];
   strictAssetCheck?: boolean;
   hitlAboveUsdc?: number | null;
@@ -370,6 +472,8 @@ export interface PreflightGuardResult {
   assetSymbol?: AssetSymbol;
   remainingDailyBudgetUsdc: number;
   reasons: string[];
+  resourceUrl?: string | null;
+  payToStability?: AddressPayToStabilitySummary | EndpointPayToStability | null;
   trustProfile: AgentTrustLookupResult;
   policyApplied: ResolvedFirewallPolicy;
 }
@@ -597,7 +701,11 @@ export interface TrustHistoryLookupResult {
 export interface TrustEngine {
   getIndexerHealth(): Promise<Record<string, unknown>>;
   getDatasetSummary(): Promise<Record<string, unknown>>;
-  getAgentTrust(chain: string, address: string): Promise<AgentTrustLookupResult>;
+  getAgentTrust(
+    chain: string,
+    address: string,
+    opts?: { resourceUrl?: string | null; trustedSeeds?: readonly string[] | null }
+  ): Promise<AgentTrustLookupResult>;
   getPayerActivity?(chain: string, address: string): Promise<PayerActivitySummary | null>;
   getAgentHistory(chain: string, address: string, limit?: number): Promise<TrustHistoryLookupResult>;
   listAuditedAgents(opts?: {
@@ -649,6 +757,8 @@ export interface TrustEngine {
     amountUsdc: number;
     assetSymbol?: AssetSymbol;
     spentTodayUsdc?: number;
+    resourceUrl?: string | null;
+    trustedSeeds?: readonly string[] | null;
     policy?: FirewallPolicy;
   }): Promise<PreflightGuardResult>;
   evaluatePaymentIntent(params: {

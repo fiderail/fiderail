@@ -8,7 +8,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 from .ledger import ExternalTrustCacheProtocol, SpendLedgerProtocol, SqliteSpendLedger
 from .policy import (
@@ -31,6 +31,7 @@ from .spec import (
     is_valid_address,
     normalize_chain_address,
     normalize_chain_name,
+    normalize_endpoint_key,
     raw_amount_to_decimal,
     to_usd_amount,
 )
@@ -146,18 +147,105 @@ class FideRailClient:
                 msg = err_body or f"HTTP {exc.code}"
             raise RuntimeError(f"FideRail API error ({exc.code}): {msg}") from exc
 
-    def _resolve_trust_with_meta(self, chain: str, address: str) -> Tuple[Dict[str, Any], Optional[str]]:
+    @staticmethod
+    def _is_clean_for_bare_cache(profile: Dict[str, Any]) -> bool:
+        risk_flags = profile.get("riskFlags") or []
+        if "PAYTO_DRIFT_DETECTED" in risk_flags or "CROSS_REGION_PAYTO_MISMATCH" in risk_flags:
+            return False
+        stab = profile.get("payToStability")
+        if not isinstance(stab, dict):
+            return True
+        if stab.get("status") in ("DRIFT_DETECTED", "CROSS_REGION_MISMATCH"):
+            return False
+        if stab.get("flags"):
+            return False
+        if int(stab.get("driftedEndpoints") or 0) > 0 or int(stab.get("mismatchEndpoints") or 0) > 0:
+            return False
+        ev = stab.get("evaluatedEndpoint")
+        if isinstance(ev, dict):
+            if ev.get("status") in ("DRIFT_DETECTED", "CROSS_REGION_MISMATCH"):
+                return False
+            if ev.get("flags"):
+                return False
+        return True
+
+    @staticmethod
+    def _strip_evaluated_endpoint(profile: Dict[str, Any]) -> Dict[str, Any]:
+        stab = profile.get("payToStability")
+        if not isinstance(stab, dict) or "evaluatedEndpoint" not in stab:
+            return profile
+        cleaned_stab = {k: v for k, v in stab.items() if k != "evaluatedEndpoint"}
+        return {**profile, "payToStability": cleaned_stab}
+
+    @staticmethod
+    def _normalize_trusted_seeds(
+        chain: str,
+        raw_seeds: Optional[Union[Sequence[str], str]],
+        exclude_address: Optional[str] = None,
+    ) -> List[str]:
+        if raw_seeds is None:
+            return []
+        if isinstance(raw_seeds, str):
+            items: Iterable[Any] = raw_seeds.split(",")
+        elif isinstance(raw_seeds, (list, tuple, set)):
+            items = raw_seeds
+        else:
+            raise ValueError("trusted_seeds must be a sequence or comma-separated string of addresses.")
+        norm_exclude = normalize_chain_address(chain, exclude_address) if exclude_address else ""
+        unique: Set[str] = set()
+        for raw in items:
+            if not isinstance(raw, str):
+                raise ValueError("trusted_seeds entries must be wallet address strings.")
+            trimmed = raw.strip()
+            if not trimmed:
+                continue
+            if not is_valid_address(chain, trimmed):
+                raise ValueError(f"Invalid {chain} trustedSeed wallet address: {trimmed}")
+            norm = normalize_chain_address(chain, trimmed)
+            if not norm or norm == norm_exclude:
+                continue
+            unique.add(norm)
+        if len(unique) > 10:
+            raise ValueError("At most 10 trustedSeeds addresses may be specified.")
+        return sorted(unique)
+
+    def _resolve_trust_with_meta(
+        self,
+        chain: str,
+        address: str,
+        resource_url: Optional[str] = None,
+        trusted_seeds: Optional[Union[Sequence[str], str]] = None,
+    ) -> Tuple[Dict[str, Any], Optional[str]]:
+        endpoint_key = normalize_endpoint_key(resource_url)
+        norm_seeds = self._normalize_trusted_seeds(chain, trusted_seeds, exclude_address=address)
+        if norm_seeds:
+            cache_addr = f"{address}|ep={endpoint_key or ''}|seeds={','.join(norm_seeds)}"
+        elif endpoint_key:
+            cache_addr = f"{address}|{endpoint_key}"
+        else:
+            cache_addr = address
         if self.trust_cache is not None:
-            cached = self.trust_cache.get_cached_trust(chain, address)
+            cached = self.trust_cache.get_cached_trust(chain, cache_addr)
             if cached is not None:
                 return cached, None
         try:
+            params: List[Tuple[str, str]] = []
+            if endpoint_key:
+                params.append(("resourceUrl", endpoint_key))
+            if norm_seeds:
+                params.append(("trustedSeeds", ",".join(norm_seeds)))
+            qs = f"?{urllib.parse.urlencode(params)}" if params else ""
             profile = self._request_json(
                 "GET",
-                f"/v1/trust/{urllib.parse.quote(chain)}/{urllib.parse.quote(address)}",
+                f"/v1/trust/{urllib.parse.quote(chain)}/{urllib.parse.quote(address)}{qs}",
             )
             if self.cache_ttl_ms > 0 and self.trust_cache is not None:
-                self.trust_cache.set_cached_trust(chain, address, profile, self.cache_ttl_ms)
+                self.trust_cache.set_cached_trust(chain, cache_addr, profile, self.cache_ttl_ms)
+                if endpoint_key and not norm_seeds and self._is_clean_for_bare_cache(profile):
+                    bare_profile = self._strip_evaluated_endpoint(profile)
+                    self.trust_cache.set_cached_trust(
+                        chain, address, bare_profile, self.cache_ttl_ms
+                    )
             return profile, None
         except Exception as exc:
             return (
@@ -168,6 +256,9 @@ class FideRailClient:
                     "creditScore": None,
                     "tier": "UNVERIFIED",
                     "riskFlags": ["CLOUD_ORACLE_UNAVAILABLE"],
+                    "deliveryVerificationLevel": "L0_UNVERIFIED",
+                    "canarySummary": None,
+                    "payToStability": None,
                 },
                 str(exc),
             )
@@ -175,14 +266,26 @@ class FideRailClient:
     def get_health(self) -> Dict[str, Any]:
         return self._request_json("GET", "/healthz")
 
-    def get_trust(self, chain: str, address: str) -> Dict[str, Any]:
+    def get_trust(
+        self,
+        chain: str,
+        address: str,
+        *,
+        resource_url: Optional[str] = None,
+        trusted_seeds: Optional[Union[Sequence[str], str]] = None,
+    ) -> Dict[str, Any]:
         norm_chain = normalize_chain_name(chain)
         if not norm_chain:
             raise ValueError(f"Unsupported chain: {chain}")
         if not is_valid_address(norm_chain, address):
             raise ValueError(f"Invalid {norm_chain} wallet address: {address}")
         norm_addr = normalize_chain_address(norm_chain, address)
-        profile, err = self._resolve_trust_with_meta(norm_chain, norm_addr)
+        profile, err = self._resolve_trust_with_meta(
+            norm_chain,
+            norm_addr,
+            resource_url=resource_url,
+            trusted_seeds=trusted_seeds,
+        )
         if err:
             raise RuntimeError(f"FideRail Cloud Oracle unreachable: {err}")
         return profile
@@ -224,6 +327,8 @@ class FideRailClient:
         counterparty: str,
         amount_usdc: float,
         spent_today_usdc: Optional[float] = None,
+        resource_url: Optional[str] = None,
+        trusted_seeds: Optional[Union[Sequence[str], str]] = None,
         policy: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         norm_chain = normalize_chain_name(chain)
@@ -242,7 +347,18 @@ class FideRailClient:
         applied["allowlist"] = [normalize_chain_address(norm_chain, a) for a in (applied.get("allowlist") or [])]
         applied["blocklist"] = [normalize_chain_address(norm_chain, a) for a in (applied.get("blocklist") or [])]
 
-        trust_profile, outage_err = self._resolve_trust_with_meta(norm_chain, norm_addr)
+        raw_seeds = trusted_seeds if trusted_seeds is not None else applied.get("trustedSeeds")
+        effective_seeds = self._normalize_trusted_seeds(norm_chain, raw_seeds, exclude_address=norm_addr)
+        if effective_seeds:
+            applied["trustedSeeds"] = effective_seeds
+
+        endpoint_key = normalize_endpoint_key(resource_url)
+        trust_profile, outage_err = self._resolve_trust_with_meta(
+            norm_chain,
+            norm_addr,
+            resource_url=endpoint_key,
+            trusted_seeds=effective_seeds,
+        )
         reasons: List[str] = []
         decision = "ALLOW"
 
@@ -269,53 +385,90 @@ class FideRailClient:
                     escalate("BLOCK", f"CLOUD_ORACLE_UNAVAILABLE_ABOVE_MICRO_CAP: {outage_err}")
                 else:
                     escalate("BLOCK", f"CLOUD_ORACLE_UNAVAILABLE_FAIL_CLOSED: {outage_err}")
-            elif not trust_profile.get("found"):
-                assoc = trust_profile.get("associatedCredit")
-                if (
-                    isinstance(assoc, dict)
-                    and assoc.get("status") == "ACTIVE"
-                    and float(assoc.get("effectiveEndorsedScore") or 0) >= float(applied["minTrustScore"])
-                    and amt <= float(assoc.get("maxEndorsedSingleTxUsd") or 0)
-                ):
-                    escalate("WARN", "ASSOCIATED_CREDIT_COLD_START_ALLOWED")
-                elif amt > float(applied["allowUnknownMaxUsdc"]):
-                    escalate("BLOCK", "UNKNOWN_COUNTERPARTY_ABOVE_CAP")
-                else:
-                    escalate("WARN", "UNKNOWN_COUNTERPARTY_MICRO_ALLOWED")
             else:
-                flags = trust_profile.get("riskFlags") or []
-                if applied["blockLoops"] and "RECIPROCAL_LOOP" in flags:
-                    escalate("BLOCK", "RECIPROCAL_LOOP_DETECTED")
-                if "SINGLE_PAYER_CONCENTRATED" in flags and amt > float(applied["blockSinglePayerConcentratedAboveUsdc"]):
-                    escalate("BLOCK", "SINGLE_PAYER_CONCENTRATED_ABOVE_CAP")
-                if "ISOLATED_PAYER_FARM" in flags and amt > float(applied["blockSinglePayerConcentratedAboveUsdc"]):
-                    escalate("BLOCK", "ISOLATED_PAYER_FARM_ABOVE_CAP")
-                if "BEHAVIOR_DRIFT" in flags:
-                    escalate("WARN", "BEHAVIOR_DRIFT_DETECTED")
-                if "NON_X402_WHALE_FLOW" in flags:
-                    escalate("WARN", "NON_X402_WHALE_FLOW")
-                score = float(trust_profile.get("creditScore") or 0)
-                if score < float(applied["minTrustScore"]):
-                    if amt > float(applied["allowUnknownMaxUsdc"]):
-                        escalate("BLOCK", f"TRUST_SCORE_BELOW_THRESHOLD: {score} < {applied['minTrustScore']}")
+                canary = trust_profile.get("canarySummary")
+                if isinstance(canary, dict) and canary.get("consecutiveFailureAlert") is True:
+                    escalate("WARN", "ACTIVE_CANARY_DELIVERY_FAILING")
+                payto_stability = trust_profile.get("payToStability")
+                payto_flags: Set[str] = set(str(f) for f in (trust_profile.get("riskFlags") or []))
+                if isinstance(payto_stability, dict):
+                    payto_flags.update(str(f) for f in (payto_stability.get("flags") or []))
+                    ev_ep = payto_stability.get("evaluatedEndpoint")
+                    if isinstance(ev_ep, dict):
+                        payto_flags.update(str(f) for f in (ev_ep.get("flags") or []))
+                if applied.get("blockPayToDrift", True) is not False:
+                    if "CROSS_REGION_PAYTO_MISMATCH" in payto_flags:
+                        escalate("BLOCK", "CROSS_REGION_PAYTO_MISMATCH")
+                    if "PAYTO_DRIFT_DETECTED" in payto_flags:
+                        escalate("BLOCK", "PAYTO_DRIFT_DETECTED")
+                if not trust_profile.get("found"):
+                    assoc = trust_profile.get("associatedCredit")
+                    if (
+                        isinstance(assoc, dict)
+                        and assoc.get("status") == "ACTIVE"
+                        and float(assoc.get("effectiveEndorsedScore") or 0) >= float(applied["minTrustScore"])
+                        and amt <= float(assoc.get("maxEndorsedSingleTxUsd") or 0)
+                    ):
+                        escalate("WARN", "ASSOCIATED_CREDIT_COLD_START_ALLOWED")
+                    elif amt > float(applied["allowUnknownMaxUsdc"]):
+                        escalate("BLOCK", "UNKNOWN_COUNTERPARTY_ABOVE_CAP")
                     else:
-                        escalate("WARN", "LOW_TRUST_MICRO_ALLOWED")
+                        escalate("WARN", "UNKNOWN_COUNTERPARTY_MICRO_ALLOWED")
+                else:
+                    flags = trust_profile.get("riskFlags") or []
+                    pt = trust_profile.get("personalizedTrust")
+                    raw_score = float(trust_profile.get("creditScore") or 0)
+                    has_hard_risk = (
+                        "RECIPROCAL_LOOP" in flags
+                        or "ISOLATED_PAYER_FARM" in flags
+                        or "PAYTO_DRIFT_DETECTED" in payto_flags
+                        or "CROSS_REGION_PAYTO_MISMATCH" in payto_flags
+                        or ("BEHAVIOR_DRIFT" in flags and raw_score < 40)
+                    )
+                    hhi_exempt = bool(
+                        isinstance(pt, dict) and pt.get("hhiExemptionApplied") is True and not has_hard_risk
+                    )
+                    if applied["blockLoops"] and "RECIPROCAL_LOOP" in flags:
+                        escalate("BLOCK", "RECIPROCAL_LOOP_DETECTED")
+                    if "SINGLE_PAYER_CONCENTRATED" in flags and amt > float(applied["blockSinglePayerConcentratedAboveUsdc"]):
+                        if hhi_exempt and isinstance(pt, dict):
+                            reasons.append(
+                                f"PERSONALIZED_SEED_TRUST_HHI_EXEMPT: buyer trustedSeeds anchored {pt.get('sharedLogicalPayersCount', 0)} logical payer(s), personalizedScore={pt.get('personalizedScore')}"
+                            )
+                        else:
+                            escalate("BLOCK", "SINGLE_PAYER_CONCENTRATED_ABOVE_CAP")
+                    if "ISOLATED_PAYER_FARM" in flags and amt > float(applied["blockSinglePayerConcentratedAboveUsdc"]):
+                        escalate("BLOCK", "ISOLATED_PAYER_FARM_ABOVE_CAP")
+                    if "BEHAVIOR_DRIFT" in flags:
+                        escalate("WARN", "BEHAVIOR_DRIFT_DETECTED")
+                    if "NON_X402_WHALE_FLOW" in flags:
+                        escalate("WARN", "NON_X402_WHALE_FLOW")
+                    score = float(pt.get("personalizedScore") or 0) if (hhi_exempt and isinstance(pt, dict)) else raw_score
+                    if score < float(applied["minTrustScore"]):
+                        if amt > float(applied["allowUnknownMaxUsdc"]):
+                            escalate("BLOCK", f"TRUST_SCORE_BELOW_THRESHOLD: {score} < {applied['minTrustScore']}")
+                        else:
+                            escalate("WARN", "LOW_TRUST_MICRO_ALLOWED")
         else:
             reasons.append("ALLOWLISTED_COUNTERPARTY")
 
         if not reasons:
             reasons.append("PASSED_TRUST_AND_BUDGET_GATES")
 
-        return {
+        out: Dict[str, Any] = {
             "decision": decision,
             "chain": norm_chain,
             "counterparty": norm_addr,
             "amountUsdc": amt,
             "remainingDailyBudgetUsdc": round(max(0.0, float(applied["maxDailyUsdc"]) - spent), 6),
             "reasons": reasons,
+            "payToStability": trust_profile.get("payToStability"),
             "trustProfile": trust_profile,
             "policyApplied": applied,
         }
+        if endpoint_key:
+            out["resourceUrl"] = endpoint_key
+        return out
 
     def guarded_x402_request(
         self,
@@ -326,6 +479,7 @@ class FideRailClient:
         body: Any = None,
         preferred_chain: str = "base",
         policy: Optional[Dict[str, Any]] = None,
+        trusted_seeds: Optional[Union[Sequence[str], str]] = None,
         mandate_chain: Optional[Sequence[Dict[str, Any]]] = None,
         auto_revoke_mandate_on_completion: bool = False,
         telemetry_opt_out: bool = False,
@@ -333,7 +487,14 @@ class FideRailClient:
         signer: Optional[Callable[[Dict[str, Any], Dict[str, Any]], Union[str, Dict[str, Any]]]] = None,
     ) -> Dict[str, Any]:
         req_headers = dict(headers or {})
-        effective = clamp_policy(self.host_policy, policy) if self.host_policy else dict(policy or {})
+        caller_policy = dict(policy or {})
+        if trusted_seeds is not None:
+            caller_policy["trustedSeeds"] = (
+                [s.strip() for s in trusted_seeds.split(",") if s.strip()]
+                if isinstance(trusted_seeds, str)
+                else list(trusted_seeds)
+            )
+        effective = clamp_policy(self.host_policy, caller_policy) if self.host_policy else caller_policy
 
         if effective.get("blockOutboundSecrets") is not False:
             scan = scan_outbound_secrets(url=url, headers=req_headers, body=body, block_pii=bool(effective.get("blockPii")))
@@ -441,6 +602,8 @@ class FideRailClient:
             chain=chosen["chain"],
             counterparty=chosen["payTo"],
             amount_usdc=chosen["amountUsdc"],
+            resource_url=url,
+            trusted_seeds=effective.get("trustedSeeds"),
             policy=effective,
         )
         if guard["decision"] == "BLOCK":

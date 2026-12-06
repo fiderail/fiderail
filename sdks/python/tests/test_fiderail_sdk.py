@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.parse
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -23,6 +24,7 @@ if str(SDK_ROOT) not in sys.path:
 import fiderail  # noqa: E402
 from fiderail import (  # noqa: E402
     CHAIN_SPECS,
+    DELIVERY_VERIFICATION_TIERS,
     ExternalTrustCacheProtocol,
     FideRailClient,
     SpendLedgerProtocol,
@@ -45,6 +47,10 @@ class FideRailPythonSdkTests(unittest.TestCase):
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         self.assertEqual(fiderail.__version__, manifest["project"]["currentRelease"])
         self.assertEqual(len(CHAIN_SPECS), manifest["networkBoundary"]["maxChains"])
+        self.assertEqual(
+            list(DELIVERY_VERIFICATION_TIERS),
+            manifest["architecture"]["cryptographicPrimitives"]["deliveryVerificationTiers"],
+        )
 
         for chain_entry in manifest["networkBoundary"]["chains"]:
             py_chain = CHAIN_SPECS[chain_entry["key"]]
@@ -830,6 +836,349 @@ class FideRailPythonSdkTests(unittest.TestCase):
             finally:
                 srv.shutdown()
                 srv.server_close()
+
+    def test_12_preflight_warns_on_active_canary_delivery_failing(self) -> None:
+        failing_payee = "0x7284d41b5b852f2bd4c99bdf95043d84452d299c"
+
+        class FailingCanaryHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args) -> None:  # noqa: A002
+                pass
+
+            def do_GET(self) -> None:
+                if self.path.startswith("/v1/trust/base/"):
+                    body = json.dumps(
+                        {
+                            "found": True,
+                            "chain": "base",
+                            "address": failing_payee,
+                            "creditScore": 85,
+                            "confidence": 0.9,
+                            "confidenceLevel": "HIGH",
+                            "tier": "HIGH_TRUST",
+                            "riskFlags": [],
+                            "deliveryVerificationLevel": "L1_LIVENESS_PROBE",
+                            "canarySummary": {
+                                "status": "FAILING",
+                                "deliveryVerificationLevel": "L1_LIVENESS_PROBE",
+                                "probes7dTotal": 2,
+                                "probes7dOk": 0,
+                                "fulfillmentRate7d": 0.0,
+                                "probes30dTotal": 2,
+                                "probes30dOk": 0,
+                                "fulfillmentRate30d": 0.0,
+                                "consecutiveFailures": 2,
+                                "consecutiveFailureAlert": True,
+                            },
+                        }
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FailingCanaryHandler)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        client = FideRailClient(f"http://127.0.0.1:{port}", cache_ttl_ms=0)
+        try:
+            res = client.preflight_guard(
+                chain="base",
+                counterparty=failing_payee,
+                amount_usdc=0.01,
+            )
+            self.assertEqual(res["decision"], "WARN")
+            self.assertIn("ACTIVE_CANARY_DELIVERY_FAILING", res["reasons"])
+        finally:
+            client.close()
+            srv.shutdown()
+            srv.server_close()
+
+    def test_13_payto_drift_and_cross_region_hard_block(self) -> None:
+        unknown_payee = "0x9999888877776666555544443333222211110000"
+        good_payee = "0x7284d41b5b852f2bd4c99bdf95043d84452d299c"
+        seen_resource_urls: List[Optional[str]] = []
+        paid_hits = {"count": 0}
+        usdc_base = CHAIN_SPECS["base"]["assets"][0]["contract"]
+
+        class DriftHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args) -> None:  # noqa: A002
+                pass
+
+            def do_GET(self) -> None:
+                parsed = urllib.parse.urlparse(self.path)
+                qs = urllib.parse.parse_qs(parsed.query)
+                if parsed.path.startswith("/v1/trust/base/"):
+                    r_url = qs.get("resourceUrl", [None])[0]
+                    seen_resource_urls.append(r_url)
+                    if parsed.path.endswith(unknown_payee):
+                        is_split = bool(r_url and "/split" in r_url)
+                        flag = "CROSS_REGION_PAYTO_MISMATCH" if is_split else "PAYTO_DRIFT_DETECTED"
+                        status = "CROSS_REGION_MISMATCH" if is_split else "DRIFT_DETECTED"
+                        payload = {
+                            "found": False,
+                            "chain": "base",
+                            "address": unknown_payee,
+                            "creditScore": None,
+                            "tier": "UNVERIFIED",
+                            "riskFlags": [],
+                            "payToStability": {
+                                "status": status,
+                                "flags": [flag],
+                                "trackedEndpoints": 1,
+                                "stableEndpoints": 0,
+                                "driftedEndpoints": 0 if is_split else 1,
+                                "mismatchEndpoints": 1 if is_split else 0,
+                                "affectedEndpoints": [r_url or ""],
+                                "continuityVerified": False,
+                            },
+                        }
+                    else:
+                        is_bad = bool(r_url and "/hijacked" in r_url)
+                        payload = {
+                            "found": True,
+                            "chain": "base",
+                            "address": good_payee,
+                            "creditScore": 94,
+                            "confidence": 0.96,
+                            "confidenceLevel": "HIGH",
+                            "tier": "HIGH_TRUST",
+                            "riskFlags": [],
+                            "payToStability": {
+                                "status": "DRIFT_DETECTED" if is_bad else "STABLE",
+                                "flags": ["PAYTO_DRIFT_DETECTED"] if is_bad else [],
+                                "trackedEndpoints": 2,
+                                "stableEndpoints": 1,
+                                "driftedEndpoints": 1 if is_bad else 0,
+                                "mismatchEndpoints": 0,
+                                "affectedEndpoints": [],
+                                "continuityVerified": False,
+                            },
+                        }
+                    body = json.dumps(payload).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+
+                if parsed.path in ("/paid", "/split"):
+                    if self.headers.get("X-PAYMENT") or self.headers.get("PAYMENT-SIGNATURE"):
+                        paid_hits["count"] += 1
+                        self.send_response(200)
+                        self.end_headers()
+                        self.wfile.write(b"{}")
+                        return
+                    challenge = {
+                        "x402Version": 2,
+                        "accepts": [
+                            {
+                                "scheme": "exact",
+                                "network": "eip155:8453",
+                                "asset": usdc_base,
+                                "payTo": unknown_payee,
+                                "amount": "10000",
+                            }
+                        ],
+                    }
+                    b64 = base64.b64encode(json.dumps(challenge).encode("utf-8")).decode("ascii")
+                    self.send_response(402)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("PAYMENT-REQUIRED", b64)
+                    self.end_headers()
+                    self.wfile.write(json.dumps(challenge).encode("utf-8"))
+                    return
+
+                self.send_response(404)
+                self.end_headers()
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), DriftHandler)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+
+        clamped = fiderail.clamp_policy({"blockPayToDrift": True}, {"blockPayToDrift": False})
+        self.assertIs(clamped["blockPayToDrift"], True)
+
+        client = FideRailClient(f"http://127.0.0.1:{port}", cache_ttl_ms=60000)
+        try:
+            clean = client.get_trust(
+                "base",
+                good_payee,
+                resource_url="https://Svc.Example/healthy/?secret=abc#frag",
+            )
+            self.assertEqual(clean["payToStability"]["status"], "STABLE")
+            self.assertEqual(seen_resource_urls[0], "https://svc.example/healthy")
+            bare_cached = client.trust_cache.get_cached_trust("base", good_payee)
+            self.assertEqual(bare_cached["payToStability"]["status"], "STABLE")
+
+            drifted = client.get_trust(
+                "base",
+                good_payee,
+                resource_url="https://Svc.Example/hijacked/?secret=xyz",
+            )
+            self.assertEqual(drifted["payToStability"]["status"], "DRIFT_DETECTED")
+            self.assertEqual(
+                client.trust_cache.get_cached_trust("base", good_payee)["payToStability"]["status"],
+                "STABLE",
+            )
+
+            pf_drift = client.preflight_guard(
+                chain="base",
+                counterparty=unknown_payee,
+                amount_usdc=0.01,
+                resource_url="https://svc.example/paid?secret=1",
+            )
+            self.assertEqual(pf_drift["decision"], "BLOCK")
+            self.assertIn("PAYTO_DRIFT_DETECTED", pf_drift["reasons"])
+
+            pf_cross = client.preflight_guard(
+                chain="base",
+                counterparty=unknown_payee,
+                amount_usdc=0.01,
+                resource_url="https://svc.example/split?secret=2",
+            )
+            self.assertEqual(pf_cross["decision"], "BLOCK")
+            self.assertIn("CROSS_REGION_PAYTO_MISMATCH", pf_cross["reasons"])
+
+            req_res = client.guarded_x402_request(
+                f"http://127.0.0.1:{port}/split?secret=3",
+                signer=lambda q, g: "should-not-sign",
+            )
+            self.assertTrue(req_res["blocked"])
+            self.assertEqual(req_res["decision"], "BLOCK")
+            self.assertIn("CROSS_REGION_PAYTO_MISMATCH", req_res["reason"])
+            self.assertEqual(paid_hits["count"], 0)
+        finally:
+            client.close()
+            srv.shutdown()
+            srv.server_close()
+
+    def test_14_trusted_seeds_cache_isolation_and_hhi_exemption(self):
+        merchant_b2b = "0xbbbb000000000000000000000000000000000001"
+        drift_severe = "0xcccc000000000000000000000000000000000002"
+        host_seed = "0xdddd000000000000000000000000000000000003"
+        injected_seed = "0xeeee000000000000000000000000000000000004"
+
+        host_pol = {"trustedSeeds": [host_seed], "minTrustScore": 60}
+        blocked_injected = clamp_policy(host_pol, {"trustedSeeds": [injected_seed], "minTrustScore": 40})
+        self.assertEqual(blocked_injected["trustedSeeds"], [])
+        self.assertEqual(blocked_injected["minTrustScore"], 60)
+        narrowed = clamp_policy(host_pol, {"trustedSeeds": [host_seed, injected_seed], "minTrustScore": 40})
+        self.assertEqual(narrowed["trustedSeeds"], [host_seed])
+        inherited = clamp_policy(host_pol, {"minTrustScore": 40})
+        self.assertEqual(inherited["trustedSeeds"], [host_seed])
+
+        seen_paths = []
+
+        class SeedHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def do_GET(self):
+                seen_paths.append(self.path)
+                parsed = urllib.parse.urlparse(self.path)
+                qs = urllib.parse.parse_qs(parsed.query)
+                has_seed = host_seed in qs.get("trustedSeeds", [""])[0]
+                addr = parsed.path.rsplit("/", 1)[-1].lower()
+                if addr == drift_severe:
+                    payload = {
+                        "found": True,
+                        "chain": "base",
+                        "address": drift_severe,
+                        "creditScore": 30,
+                        "confidence": 0.8,
+                        "confidenceLevel": "HIGH",
+                        "riskLevel": "HIGH",
+                        "tier": "LOW_HISTORY",
+                        "channels": ["base_x402_permit2"],
+                        "metrics": {"hhi": 0.85},
+                        "riskFlags": ["BEHAVIOR_DRIFT", "SINGLE_PAYER_CONCENTRATED"],
+                        "personalizedTrust": {
+                            "seedCount": 1,
+                            "validSeeds": [host_seed],
+                            "sharedPayersCount": 1,
+                            "sharedLogicalPayersCount": 1,
+                            "sharedSeedSpendUsd": 5,
+                            "sharedTargetSpendUsd": 10,
+                            "seedOverlapRatio": 0.5,
+                            "personalizedScore": 80,
+                            "personalizedTier": "HIGH_TRUST",
+                            "hhiExemptionApplied": True,
+                            "reason": "B2B_SEED_ANCHORED_HHI_EXEMPTION",
+                        } if has_seed else None,
+                    }
+                else:
+                    payload = {
+                        "found": True,
+                        "chain": "base",
+                        "address": merchant_b2b,
+                        "creditScore": 28,
+                        "confidence": 0.8,
+                        "confidenceLevel": "HIGH",
+                        "riskLevel": "HIGH",
+                        "tier": "FLAGGED_CONCENTRATED",
+                        "channels": ["base_x402_permit2"],
+                        "metrics": {"hhi": 0.82},
+                        "riskFlags": ["SINGLE_PAYER_CONCENTRATED"],
+                        "personalizedTrust": {
+                            "seedCount": 1,
+                            "validSeeds": [host_seed],
+                            "sharedPayersCount": 2,
+                            "sharedLogicalPayersCount": 2,
+                            "sharedSeedSpendUsd": 10,
+                            "sharedTargetSpendUsd": 25,
+                            "seedOverlapRatio": 1.0,
+                            "personalizedScore": 78,
+                            "personalizedTier": "HIGH_TRUST",
+                            "hhiExemptionApplied": True,
+                            "reason": "B2B_SEED_ANCHORED_HHI_EXEMPTION",
+                        } if has_seed else None,
+                    }
+                body = json.dumps(payload).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SeedHandler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        client = FideRailClient(api_base_url=f"http://127.0.0.1:{srv.server_address[1]}")
+        try:
+            pf_seeded = client.preflight_guard(
+                chain="base",
+                counterparty=merchant_b2b,
+                amount_usdc=1.0,
+                trusted_seeds=[host_seed],
+            )
+            self.assertEqual(pf_seeded["decision"], "ALLOW")
+            self.assertTrue(any(r.startswith("PERSONALIZED_SEED_TRUST_HHI_EXEMPT") for r in pf_seeded["reasons"]))
+            self.assertIsNone(client.trust_cache.get_cached_trust("base", merchant_b2b))
+
+            pf_bare = client.preflight_guard(
+                chain="base",
+                counterparty=merchant_b2b,
+                amount_usdc=1.0,
+            )
+            self.assertEqual(pf_bare["decision"], "BLOCK")
+            self.assertEqual(len(seen_paths), 2)
+
+            pf_severe_drift = client.preflight_guard(
+                chain="base",
+                counterparty=drift_severe,
+                amount_usdc=0.95,
+                trusted_seeds=[host_seed],
+            )
+            self.assertEqual(pf_severe_drift["decision"], "BLOCK")
+        finally:
+            client.close()
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":

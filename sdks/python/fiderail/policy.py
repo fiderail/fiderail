@@ -17,6 +17,7 @@ DEFAULT_FIREWALL_POLICY: Dict[str, Any] = {
     "maxDailyUsdc": 10.0,
     "minTrustScore": 40,
     "blockLoops": True,
+    "blockPayToDrift": True,
     "blockSinglePayerConcentratedAboveUsdc": 0.05,
     "allowUnknownMaxUsdc": 0.05,
     "allowlist": [],
@@ -220,7 +221,7 @@ def clamp_policy(
         c_min = float(caller["minTrustScore"]) if caller.get("minTrustScore") is not None else 0.0
         out["minTrustScore"] = max(float(host["minTrustScore"]), c_min)
 
-    for flag in ("blockLoops", "blockOutboundSecrets", "blockPii"):
+    for flag in ("blockLoops", "blockPayToDrift", "blockOutboundSecrets", "blockPii"):
         if host.get(flag) is True:
             out[flag] = True
 
@@ -235,6 +236,15 @@ def clamp_policy(
             out["allowlist"] = list(host["allowlist"])
     elif host_active:
         out["allowlist"] = []
+
+    if isinstance(host.get("trustedSeeds"), list):
+        if isinstance(caller.get("trustedSeeds"), list) and caller["trustedSeeds"]:
+            host_seeds = {str(a).lower() for a in host["trustedSeeds"]}
+            out["trustedSeeds"] = [a for a in caller["trustedSeeds"] if str(a).lower() in host_seeds]
+        else:
+            out["trustedSeeds"] = list(host["trustedSeeds"])
+    elif host_active:
+        out["trustedSeeds"] = []
 
     if isinstance(host.get("allowedAssets"), list):
         if isinstance(caller.get("allowedAssets"), list) and caller["allowedAssets"]:

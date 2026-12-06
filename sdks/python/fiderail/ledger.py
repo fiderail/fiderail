@@ -23,10 +23,17 @@ def _utc_now_iso() -> str:
 
 
 def _trust_cache_key(chain: str, address: str) -> str:
+    raw = str(address or "")
+    if "|" in raw:
+        wallet_part, suffix_part = raw.split("|", 1)
+        suffix = f"|{suffix_part}"
+    else:
+        wallet_part = raw
+        suffix = ""
     norm_chain = normalize_chain_name(chain)
     if norm_chain:
-        return f"{norm_chain}:{normalize_chain_address(norm_chain, address)}"
-    return f"{str(chain).strip().lower()}:{str(address).strip()}"
+        return f"{norm_chain}:{normalize_chain_address(norm_chain, wallet_part)}{suffix}"
+    return f"{str(chain).strip().lower()}:{wallet_part.strip()}{suffix}"
 
 
 @runtime_checkable
