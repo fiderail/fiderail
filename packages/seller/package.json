@@ -1,0 +1,55 @@
+{
+  "name": "@fiderail/seller",
+  "version": "2.4.0",
+  "description": "Non-custodial seller-side HTTP 402 adapter and x402#2299 Trust-Provider onBeforeSettle hook (supports 4 chains x 2 stablecoins).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "dist",
+    "!dist/**/*.map",
+    "!dist/**/*.tsbuildinfo"
+  ],
+  "scripts": {
+    "prepublishOnly": "tsc -b"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "homepage": "https://fiderail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fiderail/fiderail.git",
+    "directory": "packages/seller"
+  },
+  "bugs": {
+    "url": "https://github.com/fiderail/fiderail/issues"
+  },
+  "keywords": [
+    "fiderail",
+    "ai-agent",
+    "x402",
+    "http-402",
+    "trust-provider",
+    "anti-sybil",
+    "payment-control-plane",
+    "stablecoin"
+  ],
+  "dependencies": {
+    "@fiderail/core": "2.4.0",
+    "@fiderail/spec": "2.4.0"
+  },
+  "license": "Apache-2.0"
+}

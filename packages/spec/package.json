@@ -1,0 +1,52 @@
+{
+  "name": "@fiderail/spec",
+  "version": "2.4.0",
+  "description": "FideRail Single Source of Truth (SSOT) manifest, 4-chain x 2-stablecoin registry, CAIP-2 and address validators (runtime-agnostic, zero dependencies).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "dist",
+    "!dist/**/*.map",
+    "!dist/**/*.tsbuildinfo"
+  ],
+  "scripts": {
+    "prepublishOnly": "tsc -b"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "homepage": "https://fiderail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fiderail/fiderail.git",
+    "directory": "packages/spec"
+  },
+  "bugs": {
+    "url": "https://github.com/fiderail/fiderail/issues"
+  },
+  "keywords": [
+    "fiderail",
+    "ai-agent",
+    "payment-control-plane",
+    "ssot",
+    "caip-2",
+    "x402",
+    "base",
+    "solana",
+    "arbitrum",
+    "polygon",
+    "usdc",
+    "stablecoin"
+  ],
+  "license": "Apache-2.0"
+}

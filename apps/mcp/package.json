@@ -1,0 +1,59 @@
+{
+  "name": "@fiderail/mcp",
+  "version": "2.4.0",
+  "description": "FideRail stdio MCP Server exposing non-custodial trust, firewall, discovery, Guard-and-Pay, and x402 diagnostics tools.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "fiderail-mcp": "dist/server.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "dist",
+    "!dist/**/*.map",
+    "!dist/**/*.tsbuildinfo"
+  ],
+  "scripts": {
+    "prepublishOnly": "tsc -b && node -e \"require('node:fs').chmodSync('dist/server.js', 0o755)\""
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "homepage": "https://fiderail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fiderail/fiderail.git",
+    "directory": "apps/mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/fiderail/fiderail/issues"
+  },
+  "keywords": [
+    "fiderail",
+    "mcp",
+    "model-context-protocol",
+    "ai-agent",
+    "payment-control-plane",
+    "firewall",
+    "x402",
+    "anti-sybil"
+  ],
+  "dependencies": {
+    "@fiderail/core": "2.4.0",
+    "@fiderail/guard": "2.4.0",
+    "@fiderail/spec": "2.4.0"
+  },
+  "license": "Apache-2.0"
+}

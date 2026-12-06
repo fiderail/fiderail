@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "fiderail-remote": {
+      "transport": "streamable-http",
+      "url": "https://api.fiderail.com/mcp"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "fiderail": {
+      "type": "http",
+      "url": "https://api.fiderail.com/mcp"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+FideRail
+Copyright 2026 FideRail Contributors (https://fiderail.com)
+
+This product includes open-source client execution guardrails, protocol
+specifications, cryptographic verification primitives, SDKs, and MCP client
+adapters developed by FideRail Contributors and licensed under the Apache
+License, Version 2.0.
+
+OPEN-CORE & TRADEMARK NOTICE:
+1. The Apache License, Version 2.0 applies solely to the open-source edge
+   software distributed in this repository and its published public SDK
+   packages. It does NOT grant any rights to proprietary FideRail Cloud
+   services, anti-sybil risk engines, or hosted datasets operated at
+   https://api.fiderail.com.
+2. Pursuant to Section 6 of the Apache License, Version 2.0, this distribution
+   does NOT grant permission to use the "FideRail" trade name, trademarks,
+   service marks, or logos to brand, market, or impersonate third-party or
+   modified products or services. See TRADEMARK.md for acceptable use and
+   attribution requirements.

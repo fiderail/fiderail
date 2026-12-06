@@ -1,0 +1,12 @@
+.env
+.env.*
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+*.py[cod]
+*.egg-info/

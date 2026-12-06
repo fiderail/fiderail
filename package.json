@@ -1,0 +1,53 @@
+{
+  "name": "fiderail",
+  "version": "2.4.0",
+  "private": true,
+  "description": "FideRail Open-Core: Non-Custodial Payment Control Plane, Edge Guardrails & Cryptographic Verification SDKs for AI Agents (4 chains x 2 stablecoins).",
+  "homepage": "https://fiderail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fiderail/fiderail.git"
+  },
+  "bugs": {
+    "url": "https://github.com/fiderail/fiderail/issues"
+  },
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b --noEmit",
+    "clean": "rm -rf packages/*/dist apps/*/dist packages/*/*.tsbuildinfo apps/*/*.tsbuildinfo",
+    "test": "npm run build && node --test test/*.test.mjs && npm run test:python",
+    "mcp": "node apps/mcp/dist/server.js",
+    "test:python": "python3 -m unittest discover -s sdks/python/tests -v",
+    "demo:buyer:ts": "node examples/01-buyer-agent-ts/demo.mjs",
+    "demo:buyer:py": "python3 examples/02-buyer-agent-python/demo.py",
+    "demo:seller": "node examples/03-seller-x402-hook/demo.mjs"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  },
+  "keywords": [
+    "fiderail",
+    "ai-agent",
+    "payment-control-plane",
+    "mcp",
+    "x402",
+    "base",
+    "solana",
+    "arbitrum",
+    "polygon",
+    "erc-8004",
+    "anti-sybil",
+    "cryptographic-verifiability",
+    "firewall"
+  ],
+  "license": "Apache-2.0"
+}

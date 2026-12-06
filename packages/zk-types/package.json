@@ -1,0 +1,50 @@
+{
+  "name": "@fiderail/zk-types",
+  "version": "2.4.0",
+  "description": "Deterministic cryptographic primitives: RFC 8785 JCS canonicalization, pure SHA-256, ProofEnvelope, fiderail-sar-v2 salted causal receipts, and Merkle stateRoot commitments (zero dependencies).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "dist",
+    "!dist/**/*.map",
+    "!dist/**/*.tsbuildinfo"
+  ],
+  "scripts": {
+    "prepublishOnly": "tsc -b"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "homepage": "https://fiderail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fiderail/fiderail.git",
+    "directory": "packages/zk-types"
+  },
+  "bugs": {
+    "url": "https://github.com/fiderail/fiderail/issues"
+  },
+  "keywords": [
+    "fiderail",
+    "ai-agent",
+    "cryptographic-verifiability",
+    "rfc8785",
+    "jcs",
+    "sha256",
+    "merkle",
+    "receipt",
+    "x402",
+    "attestation"
+  ],
+  "license": "Apache-2.0"
+}

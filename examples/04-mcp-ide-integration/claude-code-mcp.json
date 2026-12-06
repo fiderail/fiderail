@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "fiderail": {
+      "command": "node",
+      "args": ["/ABSOLUTE/PATH/TO/FideRail/apps/mcp/dist/server.js"],
+      "env": {
+        "FIDERAIL_API_URL": "https://api.fiderail.com",
+        "FIDERAIL_OUTAGE_POLICY": "fail-closed",
+        "FIDERAIL_SPEND_LEDGER_PATH": "./data/edge-ledger.db",
+        "FIDERAIL_HOST_MAX_SINGLE_USDC": "1.0",
+        "FIDERAIL_HOST_MAX_DAILY_USDC": "10.0",
+        "FIDERAIL_HOST_MIN_TRUST_SCORE": "40",
+        "FIDERAIL_HOST_BLOCK_LOOPS": "true",
+        "FIDERAIL_HOST_ALLOWED_ASSETS": "USDC"
+      }
+    }
+  }
+}

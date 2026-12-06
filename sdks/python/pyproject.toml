@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fiderail"
+version = "2.4.0"
+description = "Non-custodial AI Agent payment control plane, pre-flight firewall, anti-sybil cloud client, and concurrent SQLite edge ledger (zero dependencies)."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.9"
+dependencies = []
+authors = [
+  { name = "FideRail Contributors", email = "founder@fiderail.com" },
+]
+keywords = [
+  "fiderail",
+  "ai-agent",
+  "payment-control-plane",
+  "firewall",
+  "x402",
+  "anti-sybil",
+  "base",
+  "solana",
+  "arbitrum",
+  "polygon",
+  "usdc",
+  "sqlite",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://fiderail.com"
+Documentation = "https://fiderail.com/docs"
+Repository = "https://github.com/fiderail/fiderail"
+GitLab = "https://gitlab.com/fiderail/fiderail"
+Issues = "https://github.com/fiderail/fiderail/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["fiderail*"]
+
+[tool.setuptools.package-data]
+fiderail = ["py.typed"]
