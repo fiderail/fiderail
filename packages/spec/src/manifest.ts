@@ -114,7 +114,7 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
   project: {
     name: "FideRail",
     packageName: "fiderail",
-    currentRelease: "2.4.4",
+    currentRelease: "2.4.5",
     tagline:
       "Local-First Non-Custodial Payment Control Plane & Reliability Infrastructure for AI Agents",
     website: "https://fiderail.com",
@@ -515,13 +515,13 @@ export const FIDERAIL_MANIFEST: FideRailManifest = Object.freeze<FideRailManifes
     {
       method: "GET",
       path: "/.well-known/fiderail-manifest.json",
-      summary: "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.4",
+      summary: "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.5",
       status: "ACTIVE",
     },
     {
       method: "GET",
-      path: "/reports/1m-audit",
-      summary: "Published stratified 1M+ On-Chain Agent Payments Audit Report (HTML/Markdown)",
+      path: "/reports/audit",
+      summary: "Published stratified On-Chain Agent Payments Audit Report (HTML/Markdown)",
       status: "ACTIVE",
     },
   ],

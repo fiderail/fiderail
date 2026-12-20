@@ -4,7 +4,7 @@
   "project": {
     "name": "FideRail",
     "packageName": "fiderail",
-    "currentRelease": "2.4.4",
+    "currentRelease": "2.4.5",
     "tagline": "Local-First Non-Custodial Payment Control Plane & Reliability Infrastructure for AI Agents",
     "website": "https://fiderail.com",
     "apiBaseUrl": "https://api.fiderail.com",
@@ -305,8 +305,8 @@
     { "method": "POST", "path": "/v1/telemetry/delivery", "summary": "Report L2 post-payment delivery telemetry (fiderail-sar-v2 required, deduplicated, unverified negative claims quarantined)", "status": "ACTIVE" },
     { "method": "POST", "path": "/mcp", "summary": "Remote Streamable HTTP MCP (JSON-RPC 2.0) endpoint exposing the 5 stateless FideRail trust, pre-flight firewall, service discovery, and diagnostic tools (guarded_x402_fetch stays local stdio-only)", "status": "ACTIVE" },
     { "method": "GET", "path": "/.well-known/fiderail-keys.json", "summary": "Public Ed25519 verification keys and canonical signing format for Merkle stateRoot commitments", "status": "ACTIVE" },
-    { "method": "GET", "path": "/.well-known/fiderail-manifest.json", "summary": "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.4", "status": "ACTIVE" },
-    { "method": "GET", "path": "/reports/1m-audit", "summary": "Published stratified 1M+ On-Chain Agent Payments Audit Report (HTML/Markdown)", "status": "ACTIVE" }
+    { "method": "GET", "path": "/.well-known/fiderail-manifest.json", "summary": "Machine-readable Single Source of Truth (SSOT) manifest for FideRail v2.4.5", "status": "ACTIVE" },
+    { "method": "GET", "path": "/reports/audit", "summary": "Published stratified On-Chain Agent Payments Audit Report (HTML/Markdown)", "status": "ACTIVE" }
   ],
   "mcpTools": [
     { "name": "check_agent_trust", "status": "ACTIVE", "transports": ["stdio", "streamable-http"] },

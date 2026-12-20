@@ -6,7 +6,7 @@ import re
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
-SDK_VERSION = "2.4.4"
+SDK_VERSION = "2.4.5"
 ACTIVE_MODEL_VERSION = "trust-v3"
 API_BASE_URL = "https://api.fiderail.com"
 EUR_USD_DEFAULT_RATE = 1.08

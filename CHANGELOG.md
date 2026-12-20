@@ -4,13 +4,25 @@ All notable public Open-Core changes to FideRail are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-- **Authoritative Release**: `v2.4.4` ([`spec/fiderail.manifest.json`](spec/fiderail.manifest.json))
+- **Authoritative Release**: `v2.4.5` ([`spec/fiderail.manifest.json`](spec/fiderail.manifest.json))
 - **Primary Source (GitHub, Apache-2.0)**: `https://github.com/fiderail/fiderail`
 - **Mirror Repository (GitLab, Apache-2.0)**: `https://gitlab.com/fiderail/fiderail`
 
 ---
 
 ## [Unreleased]
+
+---
+
+## [2.4.5] - 2026-12-20
+
+### Changed
+
+- **Evergreen Public Audit Report Route (`spec/fiderail.manifest.json`, `@fiderail/spec`)**:
+  - Renamed the canonical public audit report endpoint from `/reports/1m-audit` (and `/reports/1m-audit.md`) to `/reports/audit` (and `/reports/audit.md`) so the URL remains permanent across successive million-transaction audit milestones.
+  - Preserved backward compatibility on `fiderail.com` and `api.fiderail.com` with `HTTP 301` permanent redirects from `/reports/1m-audit` to `/reports/audit` and `/reports/1m-audit.md` to `/reports/audit.md` (query strings preserved).
+- **Package & Documentation Alignment (`@fiderail/*`, Python `fiderail`, `docs/`)**:
+  - Synchronized version metadata across the SSOT manifest, all 7 public npm packages, the Python SDK/CLI, canonical docs, and examples to `v2.4.5`.
 
 ---
 
